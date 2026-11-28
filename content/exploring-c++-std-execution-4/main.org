@@ -1,4 +1,3 @@
-
 * Simplified =std::execution=
 
 Compositional patterns over lazy curried CPS, as developed over the

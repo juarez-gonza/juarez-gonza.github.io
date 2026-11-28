@@ -1,19 +1,18 @@
 #+title: Exploring C++ =std::execution= 1
 #+author: Gonzalo Juarez
 
-Continuations in the examples of [[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-0/main.org][the previous entry of this series]] are
+Continuations in the examples of [[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-0/main.org][the first entry of this series]] are
 not very interesting.  They were useful back then to discuss the
 basics of continuations, but we cannot really /do/ anything
 interesting with them at this point.
 
 * Continuation Passing Style
 
-More concretely, C++ has no language construct that allows us to treat
-continuations as any other kind of object in the language (some
-languages do have such a construct, see [[https://scholarworks.iu.edu/dspace/items/52d1b603-67cd-4ba8-afbb-645cfdaa4f74/full][call/cc in Scheme]]).  What we
-do have in C++ are function objects.  Being objects, they can be
-constructed, destructed, used as function arguments, stored in data
-structures, etc.
+C++ has no language construct that allows us to treat continuations as
+any other kind of object in the language (some languages do have such
+a construct, see [[https://scholarworks.iu.edu/dspace/items/52d1b603-67cd-4ba8-afbb-645cfdaa4f74/full][call/cc in Scheme]]).  What we do have in C++ are
+function objects.  Being objects, they can be constructed, destructed,
+used as function arguments, stored in data structures, etc.
 
 
 The core idea of this post is to leverage function objects as
@@ -30,10 +29,10 @@ the following algorithm:
    1. Parameterizes[fn:parameterize] the data on which =expr= depends,
       referred to as *redex data*.
    2. Takes one extra invocable parameter per continuation associated
-      to =expr= in the original code, together referred to as
-      *callbacks*.
-   3. Applies /only one/ of the callbacks to the result of the
-      evaluation =expr=.
+      to =expr= in the original code. These invocables are referred to
+      as *callbacks*.
+   3. Returns the result of applying /only one/ of the callbacks to
+      the result of the evaluation =expr=.
 
 #+NAME: listing:cps-transform-step-3
 #+CAPTION: Direct style to Continuation Passing Style: Callee
@@ -46,7 +45,7 @@ the following algorithm:
 #+END_SRC
 
 
-3. [@3] Applies the CPS function to the data of =expr= that was
+3. [@3] Apply the CPS function to the data of =expr= that was
    parameterized by the CPS function, and to one lambda per callback
    parameter of the CPS function. Each lambda is associated to one of
    the continuations in the original code.  If the associated
@@ -110,7 +109,7 @@ double hypotenuse(double x, double y, auto cc) {
 
 Ignoring the involved syntax of the resulting code, it is not hard to
 see that callbacks have effectively given us a way to deal with
-continuations as first-class objects.
+continuations as first-class objects -- invocables.
 
 
 [fn:parameterize] It would be more correct to say "abstracting over the
