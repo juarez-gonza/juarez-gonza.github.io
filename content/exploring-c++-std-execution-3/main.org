@@ -1,17 +1,42 @@
+#+title: Exploring C++ =std::execution= 3
+#+author: Gonzalo Juarez
+
+Up until this point in the series we have seen how to represent
+[[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-1/main.org][continuations as objects]] in code, and how to provide them a [[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-2/main.org][uniform
+interface and lazy execution]].
+
+
+Functionally, this is enough to work as a basis for =std::execution='s
+control flow mechanism. However, after applying several program
+transformations one after the other the resulting code is hardly
+maintainable.  In this post we deal with the higher order algorithms
+that allow us to compose LCCPS functions in the most basic manners.
+The refactored code is syntactically identical to the analogous
+=std::execution= code (and semantically closely similar to it).
+
+
 * Computational basis & compositional patterns
 
 In Elements of Programming, a *computational basis for a type* is
 defined as the finite set of procedures that enable the construction
-of any other procedure on the type.  In other words, these procedures
-can be [[https://en.wikipedia.org/wiki/Function_composition_(computer_science)][functionally composed]] to obtain any other procedure on the
-type.  For example, for unsigned integers a computational basis could
-be =zero=, =operator===, and =successor= functions (let us ignore the
-efficiency aspect for now).
+of any other procedure on the type.  In other words, the procedures in
+the computational basis can be [[https://en.wikipedia.org/wiki/Function_composition_(computer_science)][functionally composed]] to obtain any
+other procedure on the type.  For example, for unsigned integers a
+computational basis could be:
+
+- =zero=, which returns the value unsigned integer =0=.
+- =operator===, which compares the values of two unsigned integers for
+  equality.
+- =successor=, which adds one to an unsigned integer and returns this
+  value.
+
+(Let us ignore the efficiency aspect for now, we will make some
+comments on it later.)
 
 
 We can reformulate the notion of computational basis for types to
-obtain the notion of *computational basis for computation* itself.  The
-procedures on computations are simply the compositional patterns that
+obtain the notion of *computational basis for computation* itself.
+The procedures on computations are the compositional patterns that
 enable constructing larger computations from smaller ones.  A
 computational basis for computation is a finite set of compositional
 patterns from which every other compositional pattern can be
@@ -28,22 +53,35 @@ functions).
 
 
 Since the redex and continuations we have been abstracting over are a
-way to represent computations, these facts about compositional
-patterns and computational basis apply to the framework we have
-developed throughout the last few sections.  We can readily identify a
-basis in Listing (tbd-link)lazy curried cps hypotenuse: lifting and
-sequencing.  We will use these patterns to remove noise from the
-running example, making it more maintainable and aesthetically
-pleasing.
+way to represent computations (recall the [[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-0/main.org][first entry]] of the series),
+the compositional patterns that conform a computational basis should
+be expressible in terms of redex and continuations.  This is precisely
+what we will do throughout the rest of the post.
 
-*** Lifting
+** Compositional pattern 1: Lifting
 
-Lifting in the context of CPS occurs whenever we want to carry some
-data from the direct style world to the CPS world. In Listing
-(tbd-link)lazy cps curried hypotenuse this occurs to the arguments of
-=hypotenuse=, which are lifted in =sq=, =add=, =sqr= before their
-usage in the redex expressions.  The general pattern is implemented in
-the listing below.
+Lifting in the context of CPS occurs whenever some data is carried
+from the direct style world to the CPS world.  The general pattern can
+be obtained by applying the transformations seen throughout the
+previous posts to the identity function as shown in Listing
+[[listing:transforming-the-identity]] below.
+
+#+NAME: listing:transforming-the-identity
+#+CAPTION: Identity from direct style to LCCPS
+#+BEGIN_SRC C++
+  // direct-style identity
+  auto identity(auto x) { return x; };
+  // CPS identity
+  auto identity_cps(auto x, auto cc) { return cc(x); };
+  // CCPS identity
+  auto identity_ccps(auto x) { return [=](auto cc) { return cc(x); }; };
+  // LCCPS identity
+  auto identity_lccps(auto x) { return [=](auto cc) { return [=]() { return cc(x); }; }; };    
+#+END_SRC
+
+The general pattern in =std::execution= goes under the name of =just=,
+as shown below renamed below (the code is the exact same
+=identity_lccps= in Listing [[listing:transforming-the-identity]]).
 
 #+NAME: listing:just
 #+CAPTION: Lifting with =just=
@@ -57,96 +95,95 @@ auto just(auto value) {
 }
 #+END_SRC
 
+A distinctive property of =just= is that when applied to =value= it
+produces a [[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-2/main.org][disconnected LCCPS function]], but its argument itself is
+/not/ a disconnected LCCPS function.  This separates =just= from the
+rest of the compositional patterns that we will study in this post.
+In general though, there are more compositional patterns with this
+property and they are called *disconnected LCCPS factories*.
 
-The code is straightforward, the function =just= is in lazy curried
-CPS and it simply captures a value and forwards it to the
-user-provided callback.
-
-
-*** Sequencing
+** Compositional pattern 2: Sequencing
 
 A basic compositional pattern between computations is using the
-outputs of one computation as the inputs of the next computation.  The
-function in Listing (tbd-link)let value, =let_value=, captures this pattern.
+outputs of one computation as the inputs of the next computation.
+This is what is usually referred to as functional composition of
+functions =f(x)= and =g(x)= as =g(f(x))=.
+
+
+Unlike =just=, whose input is simply data, composition requires two
+computations, =f= and =g= as inputs.  Since we have been representing
+computations in LCCPS style, these inputs must obviously be some form
+of LCCPS function.  The real question is whether they should be plain
+LCCPS functions, disconnected LCCPS functions, or connected LCCPS
+functions (review [[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-2/main.org][the previous post]] if this terminology does not ring
+a bell).  This can be answered following some structured reasoning:
+
+- We want to forward the output of =f= to =g=.  Without modifying =f=
+  or =g= source code, in CPS this can only be done via callbacks.  So
+  =f= cannot be a connected LCCPS function (thunks do not accept
+  callback arguments).
+
+- If =f= was a plain LCCPS function, then we would need to pass =f='s
+  redex arguments into the compositional pattern just to be forwarded
+  to =f=.  That seems to be an unnecessary responsibility to place on
+  the compositional pattern.
+
+The only viable option thus is for =f= to be a disconnected LCCPS
+function.  The reasoning to discover =g='s shape is much simpler.
+Since we want =g= to depend on =f='s result, it must be a LCCPS
+function -- it is the only allowed way to draw such a data dependency
+because the alternatives only accept empty or callback-only argument
+lists.  The resulting compositional pattern is called =let_value= and
+its implementation can be seen in Listing [[listing:let_value]].
 
 #+NAME: listing:let_value
 #+CAPTION: Sequencing with =let_value=
 #+BEGIN_SRC C++
-auto let_value(auto f_disconnected, auto g_nonconfig) {
+auto let_value(auto f_disconnected_lccps, auto g_lccps) {
   return [=](auto cc) {
     return [=]() {
-      auto f_connected = f_disconnected([=](auto f_ret) {
-        auto g_disconnected = g_nonconfig(f_ret);
-        auto g_connected = g_disconnected(cc);
-        return g_connected();
+      auto f_connected_lccps = f_disconnected_lccps([=](auto f_ret) {
+        auto g_disconnected_lccps = g_lccps(f_ret);
+        auto g_connected_lccps = g_disconnected_lccps(cc);
+        return g_connected_lccps();
       });
-      return f_connected();
+      return f_connected_lccps();
     };
   };
 }
 #+END_SRC
 
 
-The names chosen for the parameters and variables of Listing
-(tbd-link)let value reference the states of the state machine used to
-understand the application of lazy curried CPS in the (tbd-link
-laziness and thunks)previous section.  Both parameters are functions
-written in lazy curried CPS, but =f_disconnected= has been already
-partially applied to its redex data by the time =let_value= is applied
-to it, while =g_nonconfig= has no arguments available to it.  When
-started, =let_value= executes the computation enclosed by
-=f_disconnected= and forwards its result as the redex data of
-=g_nonconfig=, obtaining =g_disconnected=.  The callback argument of
-=let_value= is then attached to =g_disconnected=, and the resulting
-thunk is immediately invoked.
+=let_value= in a LCCPS function that:
+
+1. Connects =f= to a callback that forwards its arguments as redex data
+   arguments of =g=.
+2. Connects =g= to the callback connected to =let_value= (in order to
+   forward the result of =g= to whatever gets composed with
+   =let_value= itself).
+3. Immediately triggers the execution of =g= after connecting it.
 
 
-With =let_value= and =just= at hand, we can already improve the
-readability of the running example quite a bit. Listing
-[[listing:example-refactor-with-let-value-and-just]] shows the refactor of =sq=.
+Algorithms like =let_value= whose input parameter list holds at least
+one disconnected LCCPS are called *disconnected LCCPS adaptors*.
+Their analogous in =std::execution= comprise the library's API surface
+(more on these analogies in the [[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-4/main.org][next post]]).
 
+** Compositional pattern 3: Mapping
 
-#+NAME: listing:example-refactor-with-let-value-and-just
-#+CAPTION: Refactor of =sq= with =let_value= and =just=
-#+BEGIN_SRC C++
-// Lazy curried CPS
-auto sq(double x) { return [=](auto cc) { return [=]() { return cc(x * x); }; }; }
-
-// Lazy curried CPS with let_value and just
-auto sq(double x) {
-  return let_value(just(make_pair(x, x)), [](auto xy) { return just(mul_(xy)); });
-}
-// where mul_ is:
-auto mul_(auto xy) { return std::apply(std::multiplies{}, xy); }  
-#+END_SRC
-
-In the resulting code, the mechanism by which lazy curried CPS works
-is made implicit, giving more exposure to the computations themselves
-and the way in which they compose.  Just like using STL algorithms
-makes the intent of code clearer than the equivalent code using raw
-loops, we argue that code that uses compositional patterns makes the
-intent of code clearer than the equivalent using raw CPS.  This claim
-might make more sense once we show the full =hypotenuse= example
-refactored, after developing the =then= algorithm.
-
-
-*** Mapping
-
-The compositional pattern between =sq= and =mul_= in the [[listing:example-refactor-with-let-value-and-just][previous
-section]] is common to =sq=, =add=, and =sqr=.  It is captured by the
-=then= algorithm.  This algorithm can be seen as a lifting from direct
-style to CPS, like =just=, but for mapping functions (functions
-suitable for =std::transform=) instead of data.  Its only purpose is
-to apply a mapping function to the output of a previous computation
-before forwarding the mapped value as input of the next computation.
+The last adaptor we will study is a sort of lifting from direct style
+to LCCPS, like =just=, but for mapping functions instead of data (that
+is, functions suitable for =std::transform=).  Its purpose is
+transforming the output of a preceding computation and forwarding the
+transformed result to the next computation (see Listing [[listing:then]]).
 
 #+NAME: listing:then
 #+CAPTION: Mapping with =then=
 #+BEGIN_SRC C++
-  auto then(auto f_disconnected, auto map) {
+  auto then(auto f_disconnected_lccps, auto map) {
     return [=](auto cc) {
       return [=]() {
-        return f_disconnected([](auto x) {
+        return f_disconnected_lccps([](auto x) {
   	return cc(map(x));
         })();
       };
@@ -154,8 +191,39 @@ before forwarding the mapped value as input of the next computation.
   }
 #+END_SRC
 
-The running example, after applying these compositional patterns, is
-shown in Listing [[listing:cps-compositional-patterns-hypotenuse]].
+** Refactoring the =hypotenuse= example with compositional patterns
+
+In [[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-2/main.org][the previous post]] we ended up with something that was functionally
+satisfactory in terms of the simplified =std::execution= semantics,
+but the quality of the result was hardly maintainable (for readability
+purposes this code is shown in Listing
+[[listing:lazy-curried-cps-hypotenuse]]).
+
+#+NAME: listing:lazy-curried-cps-hypotenuse
+#+CAPTION: Hypotenuse function written in LCCPS
+#+BEGIN_SRC C++
+auto sq(double x) { return [=](auto cc) { return [=]() { return cc(x * x); }; }; }
+auto add(double x, double y) { return [=](auto cc) { return [=]() { return cc(x + y); }; }; }
+auto sqr(double x) { return [=](auto cc) { return [=]() { return cc(sqrt(x)); }; }; }
+auto hypotenuse(double x, double y) {
+  return [=](auto cc) {
+    return [=]() {
+      return sq(x)([&](double sqx) {
+        return sq(y)([&](double sqy) {
+          return add(sqx, sqy)([&](double r) {
+            return sqr(r)(cc)(); // attach callback and immediately execute 4th (last) nested thunk
+          })();                  // execute 3rd nested thunk
+        })();                    // execute 2nd nested thunk
+      })();                      // execute 1st nested thunk
+    };                           // end of thunk
+  };
+}
+#+END_SRC
+
+
+After applying the compositional patterns studied throughout the
+previous sections, the resulting code is that of Listing
+[[listing:cps-compositional-patterns-hypotenuse]].
 
 #+NAME: listing:cps-compositional-patterns-hypotenuse
 #+CAPTION: Hypotenuse function written with CPS compositional patterns
@@ -177,11 +245,18 @@ auto hypotenuse(double x, double y) {
 }
 #+END_SRC
 
+There are still some issues such as the nesting of blocks in
+=hypotenuse=, but there has undoubtedly been some serious improvement
+in the readability and the intention expressed by refactored code.
+Just like using STL algorithms often makes the intent of code clearer
+than the equivalent code using raw loops, code that uses compositional
+patterns makes the intent clearer than the equivalent using raw CPS.
 
-*** What about main? Revisited
+** What about main? Revisited
 
-We have (tbd-link what about main) already discussed =main= being a bridge between direct style
-and CPS.  The compositional pattern that achieves this "bridging" is
+For the sake of completeness, let us deal with =main=.  We have
+[[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-1/main.org][already discussed]] =main= being a bridge between direct style and CPS.
+The compositional pattern that achieves this "bridging" is
 =sync_wait=.  Its implementation simply triggers the thunk of the
 previous computation after attaching a callback that "leaks" the
 result of the previous computation into the direct style world (see
@@ -217,7 +292,12 @@ no way for it to deduce it automatically.
   }
 #+END_SRC
 
-*** Computational basis for computation
+
+Compositional patterns like =sync_wait= whose argument is a
+disconnected LCCPS function and they do not return a disconnected
+LCCPS function are referred to as *disconnected LCCPS consumers*.
+
+** Computational basis for computation
 
 The compositional patterns developed so far: =just=, =let_value=,
 =then=, and =sync_wait= are almost enough to express all the ways in
@@ -226,7 +306,7 @@ to conform a computational basis for computation, with some caveats:
 
 - No recursivity / iteration: =let_value= is missing some type erasure
   that would allow us to implement recursive / iterative patterns.
-  This is intentionally left out of our implementation, for the
+  This is intentionally left out of our implementation for the
   pedagogical sake of simplicity.
 
 - It is not a /minimal/ computational basis: The =then= algorithm can
@@ -245,5 +325,14 @@ to conform a computational basis for computation, with some caveats:
 
 With respect to this last point, we could view the sender algorithms
 of =std::execution= as an attempt to provide an efficient
-computational basis.  In the search for efficiency, minimality is
-lost.
+computational basis for computations.  In the search for efficiency,
+minimality is lost.
+
+
+* Next steps
+
+At this point we already have a solid basis for =std::execution=
+control flow mechanism and algorithms.  What is missing from our
+simplified =std::execution= is =std::execution='s senders and
+receivers vocabulary.  The [[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-4/main.org][next post]] translates the terminology (and
+code) we have been using so far to that of senders and receivers.

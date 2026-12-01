@@ -47,7 +47,9 @@ such a CCPS is shown in Listing [[listing:curry-cps-callee]].
 It is worth noting that the implementation of the CCPS function
 returns a lambda that captures the function's arguments /by value/.
 There is no other choice than to capture by value because references
-to the arguments dangle as soon as the CCPS function returns.
+to the arguments dangle as soon as the CCPS function returns.  We will
+refer to the lambda returned by a CCPS function as a *disconnected
+CCPS function*.
 
 
 On the other hand, at call-site (Listing [[listing:curry-cps-caller]]) it
@@ -108,8 +110,8 @@ auto hypotenuse(double x, double y) {
 
 Ignoring the (even more) involved syntax of the resulting code, the
 separation between redex data parameters and callaback parameters is
-clear: the CCPS parameters are redex data, the lambda takes the
-callback parameters.
+clear: the CCPS parameters are redex data, the disconnected CCPS
+function takes the callback parameters.
 
 
 We can think of the invocation of CCPS functions in terms of a finite
@@ -122,10 +124,10 @@ state machine (FSM):
   not begin execution, but all the information needed to do so is
   available.
 
-- Finally, when the returned lambda is appiled to the remaining
-  callback arguments the FSM transitions to the *started* state.  At
-  this point execution of the redex begins.  Once the redex is
-  resolved, one of the callbacks is applied to its result.
+- Finally, when the disconnected CCPS function is appiled to the
+  remaining callback arguments the FSM transitions to the *started*
+  state.  At this point execution of the redex begins.  Once the redex
+  is resolved, one of the callbacks is applied to its result.
 
 
 #+BEGIN_EXPORT html
@@ -215,6 +217,12 @@ nomenclature.
 #+END_SRC
 
 
+The lambda returned by a LCCPS function is referred to as a
+*disconnected LCCPS function*.  The thunk returned by the disconnected
+LCCPS function is also referred to as *connected LCCPS function* (this
+latter terminology is mostly in preparation for the [[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-3/main.org][next post]]).
+
+
 Just like the curried callback parameter in the [[listing:curry-cps-callee][previous section]], the
 thunk must capture by value.  This is to prevent dangling of both
 redex data and callback arguments.  Call-site rules change, however.
@@ -272,14 +280,14 @@ state machines (FSM):
 
 - Initially the FSM is in a *non-configured* state.
 
-- When the LCCPS function is partially applied to the redex arguments
-  the FSM transitions to a *disconnected* state.  At this point the
-  redex does not begin execution, but all the information needed to do
-  so is available.
+- When the LCCPS function is applied to the redex arguments the FSM
+  transitions to a *disconnected* state.  At this point the redex does
+  not begin execution, but all the information needed to do so is
+  available.
 
-- When the partially applied LCCPS function is appiled to the
-  remaining callback arguments the FSM transitions to the *connected*
-  state and a thunk is created to defer execution.
+- When the disconnected LCCPS function is appiled to the remaining
+  callback arguments the FSM transitions to the *connected* state and
+  a thunk is created to defer execution.
 
 - Finally, when the thunk is invoked the execution of the redex
   begins.  Once the redex is resolved, one of the callbacks is applied

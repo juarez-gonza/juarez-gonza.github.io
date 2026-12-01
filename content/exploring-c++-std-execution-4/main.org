@@ -1,3 +1,6 @@
+#+title: Exploring C++ =std::execution= 4
+#+author: Gonzalo Juarez
+
 * Simplified =std::execution=
 
 Compositional patterns over lazy curried CPS, as developed over the
@@ -307,3 +310,9 @@ is depicted in Listing (tbd-link then)thenender-adaptor-step-3]].
     std::println("{}", result);
   }
 #+END_SRC
+
+* Next steps
+
+* Extra: What do Monads have to do in all of this?
+
+* Recommended material
