@@ -1,11 +1,11 @@
 #+title: Exploring C++ =std::execution= 2
 #+author: Gonzalo Juarez
 
-In the [[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-1/main.org][previous entry of this series]] we presented Continuation Passing
-Style and the CPS transform.  These allowed us to represent
-continuations as invocable objects, and to transform direct-style code
-into CPS (respecively), settling the basis for control flow in the
-simplified =std::execution= framework we want to develop.
+The [[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-1/main.org][previous entry of this series]] presented CPS and the CPS transform.
+These allowed us to represent continuations as invocable objects and
+to transform direct-style code into CPS, respectively, settling the
+basis for control flow in the simplified =std::execution= framework we
+want to develop.
 
 
 There are still a couple of issues to be covered, however.  In this
@@ -29,6 +29,9 @@ The way we will achieve this goal is by [[Https://en.wikipedia.org/wiki/Currying
 parameters.  We will refer to the resulting modified CPS functions as
 *Curried CPS functions (CCPS function)*[fn:curried-cps].  An example of
 such a CCPS is shown in Listing [[listing:curry-cps-callee]].
+
+
+[fn:curried-cps] Unlike CPS, curried CPS is non standard nomenclature.
 
 
 #+NAME: listing:curry-cps-callee
@@ -85,7 +88,7 @@ double hypotenuse(double x, double y, auto cc) {
 this is the result of currying its callback parameters:
 
 #+NAME: listing:curried-cps-hypotenuse
-#+CAPTION: Hypotenuse function written in curried CPS
+#+CAPTION: Hypotenuse function written in CCPS
 #+BEGIN_SRC C++
 auto sq(double x) { return [=](auto cc) { return cc(x * x); }; }
 auto add(double x, double y) { return [=](auto cc) { return cc(x + y); }; }
@@ -104,28 +107,25 @@ auto hypotenuse(double x, double y) {
 #+END_SRC
 
 Ignoring the (even more) involved syntax of the resulting code, the
-separation between redex data arguments and callaback arguments is
-clear: the first argument list corresponds to the former while the
-second argument list corresponds to the latter.
+separation between redex data parameters and callaback parameters is
+clear: the CCPS parameters are redex data, the lambda takes the
+callback parameters.
 
 
-[fn:curried-cps] Unlike CPS, curried CPS is non standard nomenclature.
-
-
-We can think of the invocation of curried CPS functions in terms of
-finite state machines (FSM):
+We can think of the invocation of CCPS functions in terms of a finite
+state machine (FSM):
 
 - Initially the FSM is in a *non-configured* state.
 
-- When the curried CPS function is partially applied to the redex
-  data the FSM transitions to a *disconnected* state.  At this point
-  the redex does not begin execution, but all the information needed
-  to do so is available.
+- When the CCPS function is applied to the redex data the FSM
+  transitions to a *disconnected* state.  At this point the redex does
+  not begin execution, but all the information needed to do so is
+  available.
 
-- Finally, when the partially applied CPS function is appiled to the
-  remaining callback arguments the FSM transitions to the *started*
-  state.  At this point execution of the redex begins.  Once the redex
-  is resolved, one of the callbacks is applied to its result.
+- Finally, when the returned lambda is appiled to the remaining
+  callback arguments the FSM transitions to the *started* state.  At
+  this point execution of the redex begins.  Once the redex is
+  resolved, one of the callbacks is applied to its result.
 
 
 #+BEGIN_EXPORT html
@@ -149,10 +149,9 @@ finite state machines (FSM):
 * Laziness and thunks
 <<sec:laziness-and-thunks>>
 
-Almost all introductions to =std::execution= claim some sort of
-/laziness/ in the execution of computations represented via senders.
-The transformation presented in this section grants this property to
-CCPS functions.
+Most introductions to =std::execution= that I am aware of claim that
+senders are /lazy/.  In this section we will see how to provide such
+property to CCPS functions with yet another program transformation.
 
 
 The rationale behind wanting laziness in an asynchronous programming
@@ -168,10 +167,26 @@ concurrency]] covers the issue quite well.
 The transformation relies on /thunks/ to achieve the effect of
 attaching callbacks without evaluating the redex.  A thunk is a
 concept independent of all the CPS topics discussed so far.  Broadly
-speaking, it is a [[https://en.wikipedia.org/wiki/Closure_(computer_programming)][closure]] with an empty parameter list.  This enables
+speaking, it is a [[https://en.wikipedia.org/wiki/Closure_(computer_programming)][closure]] with an empty parameter list. This enables
 deferring the execution of whatever expression it encloses until the
-thunk is invoked with an empty argument list.  The transformation
-applied to CCPS functions produces *Lazy CCPS
+thunk is invoked with an empty argument list (see Listing
+[[listing:closure]]).
+
+
+#+NAME: listing:closure
+#+CAPTION: Thunk
+#+BEGIN_SRC C++
+  auto x = 1;
+  // Eager execution of x + 1
+  auto eager = x + 1;  
+  // Lazy execution, thunk capturing x and delaying execution of x + 1
+  auto lazy = [=]() { return x + 1; };
+  // The same result is achieved once the thunk is invoked
+  assert(eager == lazy());
+#+END_SRC
+
+
+The transformation applied to CCPS functions produces *Lazy CCPS
 (LCCPS)*[fn:lazy-curried-cps] and is depicted in the listings below.
 
 [fn:lazy-curried-cps] Unlike CPS, lazy curried CPS is non standard
@@ -218,11 +233,12 @@ thunk can do so.  The problematic case is depicted in Listing
 #+END_SRC
 
 
-In code that executes a sequence of LCCPS functions, thunks require an
-invocation after each callback attachment.  This leads to a sort of
-/chain reaction/ through the sequenced operations: the completion of
-one operation immediately starts the next one, as shown in Listing
-[[listing:lazy-curried-cps-hypotenuse]].
+In code that executes a sequence of LCCPS functions, thunks impose one
+extra invocation after each callback attachment.  This leads to a sort
+of /chain reaction/ through the sequenced operations: the completion
+of one operation immediately starts the next one as shown in Listing
+[[listing:lazy-curried-cps-hypotenuse]] -- this chain reaction behavior
+also happened before, but eagerness made it implicit.
 
 #+NAME: listing:lazy-curried-cps-hypotenuse
 #+CAPTION: Hypotenuse function written in LCCPS
@@ -246,8 +262,9 @@ auto hypotenuse(double x, double y) {
 #+END_SRC
 
 If we bare with the ugliness of the code above for a second, we may
-notice that these are lazily composed (sequenced) operations.  Similar
-in spirit to what =std::execution= promises.
+notice that these are lazily composed operations (i.e. sequenced one
+after the other, propagating results).  This is similar in spirit to
+what =std::execution= promises.
 
 
 We can think of the invocation of LCCPS functions in terms of finite
@@ -288,10 +305,19 @@ state machines (FSM):
 </div>
 #+END_EXPORT
 
+
+This machine clearly extends the CCPS FSM of the [[subsec:currying][previous section]].
+
 * Next steps
 
-At this point the simplified framework has almost everything it needs,
-functionally at least.  We still need to deal with its ugliness, as it
-would be very naive to expect code like that of Listing
+The nomenclature of the states and transitions in the FSMs presented
+throughout the post may already give a hint of where this is going to
+end up. Indeed, at this point the simplified framework has almost
+everything it needs -- functionally at least.
+
+
+We still need to deal with the ugliness of the code, as it would be
+very naive to expect code like that of Listing
 [[listing:lazy-curried-cps-hypotenuse]] to be maintainable or even
-pleasant to read.
+pleasant to read.  In the next post we refactor this code and uncover
+some higher order compositional patterns along the way.

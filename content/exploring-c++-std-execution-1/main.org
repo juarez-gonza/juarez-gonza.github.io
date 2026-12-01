@@ -1,16 +1,16 @@
 #+title: Exploring C++ =std::execution= 1
 #+author: Gonzalo Juarez
 
-Continuations in the examples of [[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-0/main.org][the first entry of this series]] are
-not very interesting.  They were useful back then to discuss the
-basics of continuations, but we cannot really /do/ anything
-interesting with them at this point.
+The examples presented in [[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-0/main.org][the first entry of this series]] were not very
+interesting.  They were useful to discuss the basics of continuations,
+but they did not do anything interesting with them.  In this post we
+will see how to use objects to represent continuations.
 
 * Continuation Passing Style
 
-C++ has no language construct that allows us to treat continuations as
-any other kind of object in the language (some languages do have such
-a construct, see [[https://scholarworks.iu.edu/dspace/items/52d1b603-67cd-4ba8-afbb-645cfdaa4f74/full][call/cc in Scheme]]).  What we do have in C++ are
+C++ has no language construct that allows us to treat continuations
+directly as an object in the language (some languages do have such a
+construct, see [[https://scholarworks.iu.edu/dspace/items/52d1b603-67cd-4ba8-afbb-645cfdaa4f74/full][call/cc in Scheme]]).  What we do have in C++ are
 function objects.  Being objects, they can be constructed, destructed,
 used as function arguments, stored in data structures, etc.
 
