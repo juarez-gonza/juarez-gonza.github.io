@@ -21,9 +21,9 @@
 <h2>Table of Contents</h2>
 <div id="text-table-of-contents" role="doc-toc">
 <ul>
-<li><a href="#org20222ac">Currying the callback arguments</a></li>
-<li><a href="#orgf0f8b77">Laziness and thunks</a></li>
-<li><a href="#org092eda3">Next steps</a></li>
+<li><a href="#orgcf32d91">Currying the callback arguments</a></li>
+<li><a href="#org58e2890">Laziness and thunks</a></li>
+<li><a href="#org3426c41">Next steps</a></li>
 </ul>
 </div>
 </div>
@@ -42,11 +42,11 @@ post we deal with two transformations: the first one provides some
 consistency to the interface of CPS functions, and the second one
 provides lazy redex computation.
 </p>
-<div id="outline-container-org20222ac" class="outline-2">
-<h2 id="org20222ac">Currying the callback arguments</h2>
-<div class="outline-text-2" id="text-org20222ac">
+<div id="outline-container-orgcf32d91" class="outline-2">
+<h2 id="orgcf32d91">Currying the callback arguments</h2>
+<div class="outline-text-2" id="text-orgcf32d91">
 <p>
-<a id="org162a825"></a>
+<a id="orgd229b99"></a>
 </p>
 
 <p>
@@ -64,12 +64,12 @@ heavily used throughout <code>std::execution</code>.
 The way we will achieve this goal is by <a href="https://en.wikipedia.org/wiki/Currying">currying</a> the callback
 parameters.  We will refer to the resulting modified CPS functions as
 <b>Curried CPS functions (CCPS function)</b><sup><a id="fnr.curried-cps" class="footref" href="#fn.curried-cps" role="doc-backlink">1</a></sup>.  An example of
-such a CCPS is shown in Listing <a href="#orgae1d193">1</a>.
+such a CCPS is shown in Listing <a href="#org41c9fe9">1</a>.
 </p>
 
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 1: </span>CPS to CCPS: Callee</label><pre class="src src-C++" id="orgae1d193"><span class="org-comment-delimiter">// </span><span class="org-comment">CPS
+<label class="org-src-name"><span class="listing-number">Listing 1: </span>CPS to CCPS: Callee</label><pre class="src src-C++" id="org41c9fe9"><span class="org-comment-delimiter">// </span><span class="org-comment">CPS
 </span><span class="org-keyword">auto</span> <span class="org-function-name">sq</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> cc(x * x); }
 
 <span class="org-comment-delimiter">// </span><span class="org-comment">CCPS
@@ -81,12 +81,14 @@ such a CCPS is shown in Listing <a href="#orgae1d193">1</a>.
 It is worth noting that the implementation of the CCPS function
 returns a lambda that captures the function's arguments <i>by value</i>.
 There is no other choice than to capture by value because references
-to the arguments dangle as soon as the CCPS function returns.
+to the arguments dangle as soon as the CCPS function returns.  We will
+refer to the lambda returned by a CCPS function as a <b>disconnected
+CCPS function</b>.
 </p>
 
 
 <p>
-On the other hand, at call-site (Listing <a href="#org82e52fb">2</a>) it
+On the other hand, at call-site (Listing <a href="#orgb37350f">2</a>) it
 is possible to invoke the CCPS with a callback that captures by
 reference.  The callback is fully evaluated before the invocation of
 the CCPS function returns, so any captured reference should still be
@@ -94,7 +96,7 @@ alive at the time it is accessed in the callback's body.
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 2: </span>CPS to CCPS: Caller</label><pre class="src src-C++" id="org82e52fb"><span class="org-comment-delimiter">// </span><span class="org-comment">CPS
+<label class="org-src-name"><span class="listing-number">Listing 2: </span>CPS to CCPS: Caller</label><pre class="src src-C++" id="orgb37350f"><span class="org-comment-delimiter">// </span><span class="org-comment">CPS
 </span><span class="org-keyword">return</span> sq(x, [&amp;](<span class="org-type">double</span> <span class="org-variable-name">sqx</span>) { <span class="org-keyword">return</span> foo(sqx); });
 
 <span class="org-comment-delimiter">// </span><span class="org-comment">CCPS
@@ -107,7 +109,7 @@ If we recall the CPS <code>hypotenuse</code> example of the previous post
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 3: </span>Hypotenuse function written in CPS</label><pre class="src src-C++" id="org0ffe1f8"><span class="org-type">double</span> <span class="org-function-name">sq</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> cc(x * x); }
+<label class="org-src-name"><span class="listing-number">Listing 3: </span>Hypotenuse function written in CPS</label><pre class="src src-C++" id="org89386ca"><span class="org-type">double</span> <span class="org-function-name">sq</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> cc(x * x); }
 <span class="org-type">double</span> <span class="org-function-name">add</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-type">double</span> <span class="org-variable-name">y</span>, <span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> cc(x + y); }
 <span class="org-type">double</span> <span class="org-function-name">sqr</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> cc(sqrt(x)); }
 <span class="org-type">double</span> <span class="org-function-name">hypotenuse</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-type">double</span> <span class="org-variable-name">y</span>, <span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) {
@@ -127,7 +129,7 @@ this is the result of currying its callback parameters:
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 4: </span>Hypotenuse function written in CCPS</label><pre class="src src-C++" id="org309e583"><span class="org-keyword">auto</span> <span class="org-function-name">sq</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>) { <span class="org-keyword">return</span> [=](<span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> cc(x * x); }; }
+<label class="org-src-name"><span class="listing-number">Listing 4: </span>Hypotenuse function written in CCPS</label><pre class="src src-C++" id="orgd1b6e8d"><span class="org-keyword">auto</span> <span class="org-function-name">sq</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>) { <span class="org-keyword">return</span> [=](<span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> cc(x * x); }; }
 <span class="org-keyword">auto</span> <span class="org-function-name">add</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-type">double</span> <span class="org-variable-name">y</span>) { <span class="org-keyword">return</span> [=](<span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> cc(x + y); }; }
 <span class="org-keyword">auto</span> <span class="org-function-name">sqr</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>) { <span class="org-keyword">return</span> [=](<span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> cc(sqrt(x)); }; }
 <span class="org-keyword">auto</span> <span class="org-function-name">hypotenuse</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-type">double</span> <span class="org-variable-name">y</span>) {
@@ -147,8 +149,8 @@ this is the result of currying its callback parameters:
 <p>
 Ignoring the (even more) involved syntax of the resulting code, the
 separation between redex data parameters and callaback parameters is
-clear: the CCPS parameters are redex data, the lambda takes the
-callback parameters.
+clear: the CCPS parameters are redex data, the disconnected CCPS
+function takes the callback parameters.
 </p>
 
 
@@ -165,16 +167,16 @@ transitions to a <b>disconnected</b> state.  At this point the redex does
 not begin execution, but all the information needed to do so is
 available.</li>
 
-<li>Finally, when the returned lambda is appiled to the remaining
-callback arguments the FSM transitions to the <b>started</b> state.  At
-this point execution of the redex begins.  Once the redex is
-resolved, one of the callbacks is applied to its result.</li>
+<li>Finally, when the disconnected CCPS function is appiled to the
+remaining callback arguments the FSM transitions to the <b>started</b>
+state.  At this point execution of the redex begins.  Once the redex
+is resolved, one of the callbacks is applied to its result.</li>
 </ul>
 
 
 <div style="text-align: center;">
 
-<div id="org6918191" class="figure">
+<div id="org3a51c46" class="figure">
 <p><img src="images/curried-cps.png" alt="curried-cps.png" />
 </p>
 </div>
@@ -182,11 +184,11 @@ resolved, one of the callbacks is applied to its result.</li>
 </div>
 </div>
 </div>
-<div id="outline-container-orgf0f8b77" class="outline-2">
-<h2 id="orgf0f8b77">Laziness and thunks</h2>
-<div class="outline-text-2" id="text-orgf0f8b77">
+<div id="outline-container-org58e2890" class="outline-2">
+<h2 id="org58e2890">Laziness and thunks</h2>
+<div class="outline-text-2" id="text-org58e2890">
 <p>
-<a id="org215ef33"></a>
+<a id="orgedfbe6c"></a>
 </p>
 
 <p>
@@ -215,12 +217,12 @@ concept independent of all the CPS topics discussed so far.  Broadly
 speaking, it is a <a href="https://en.wikipedia.org/wiki/Closure_(computer_programming)">closure</a> with an empty parameter list. This enables
 deferring the execution of whatever expression it encloses until the
 thunk is invoked with an empty argument list (see Listing
-<a href="#org90b7385">5</a>).
+<a href="#org05b6679">5</a>).
 </p>
 
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 5: </span>Thunk</label><pre class="src src-C++" id="org90b7385"><span class="org-keyword">auto</span> <span class="org-variable-name">x</span> = 1;
+<label class="org-src-name"><span class="listing-number">Listing 5: </span>Thunk</label><pre class="src src-C++" id="org05b6679"><span class="org-keyword">auto</span> <span class="org-variable-name">x</span> = 1;
 <span class="org-comment-delimiter">// </span><span class="org-comment">Eager execution of x + 1
 </span><span class="org-keyword">auto</span> <span class="org-variable-name">eager</span> = x + 1;  
 <span class="org-comment-delimiter">// </span><span class="org-comment">Lazy execution, thunk capturing x and delaying execution of x + 1
@@ -237,7 +239,7 @@ The transformation applied to CCPS functions produces <b>Lazy CCPS
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 6: </span>CCPS to LCCPS: Callee</label><pre class="src src-C++" id="org96effbf"><span class="org-comment-delimiter">// </span><span class="org-comment">LCPS
+<label class="org-src-name"><span class="listing-number">Listing 6: </span>CCPS to LCCPS: Callee</label><pre class="src src-C++" id="org6206b89"><span class="org-comment-delimiter">// </span><span class="org-comment">LCPS
 </span><span class="org-keyword">auto</span> <span class="org-function-name">sq</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>) { <span class="org-keyword">return</span> [=](<span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> cc(x * x); }; }
 
 <span class="org-comment-delimiter">// </span><span class="org-comment">LCCPS
@@ -247,7 +249,7 @@ The transformation applied to CCPS functions produces <b>Lazy CCPS
 
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 7: </span>CCPS to LCCPS: Caller</label><pre class="src src-C++" id="org2e4c9c9"><span class="org-comment-delimiter">// </span><span class="org-comment">CCPS
+<label class="org-src-name"><span class="listing-number">Listing 7: </span>CCPS to LCCPS: Caller</label><pre class="src src-C++" id="org32c2561"><span class="org-comment-delimiter">// </span><span class="org-comment">CCPS
 </span><span class="org-keyword">return</span> sq(x)([&amp;](<span class="org-type">double</span> <span class="org-variable-name">sqx</span>) { <span class="org-keyword">return</span> foo(sqx); });
 
 <span class="org-comment-delimiter">// </span><span class="org-comment">LCCPS
@@ -257,18 +259,26 @@ The transformation applied to CCPS functions produces <b>Lazy CCPS
 
 
 <p>
-Just like the curried callback parameter in the <a href="#orgae1d193">previous section</a>, the
+The lambda returned by a LCCPS function is referred to as a
+<b>disconnected LCCPS function</b>.  The thunk returned by the disconnected
+LCCPS function is also referred to as <b>connected LCCPS function</b> (this
+latter terminology is mostly in preparation for the <a href="file:///home/runner/u/juarez-gonza.github.io/content/exploring-c++-std-execution-3/main.html">next post</a>).
+</p>
+
+
+<p>
+Just like the curried callback parameter in the <a href="#org41c9fe9">previous section</a>, the
 thunk must capture by value.  This is to prevent dangling of both
 redex data and callback arguments.  Call-site rules change, however.
 Before thunks, function objects created at call-site could capture by
 reference safely.  Now only the caller that immediately invokes the
 thunk can do so.  The problematic case is depicted in Listing
-<a href="#org8ab3e27">8</a>.
+<a href="#org4acaf44">8</a>.
 </p>
 
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 8: </span>LCCPS dangling at call-site</label><pre class="src src-C++" id="org8ab3e27"><span class="org-keyword">auto</span> <span class="org-comment-delimiter">/* </span><span class="org-comment">thunk_type</span><span class="org-comment-delimiter"> */</span> <span class="org-function-name">sq_plus</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-type">double</span> <span class="org-variable-name">y</span>) {
+<label class="org-src-name"><span class="listing-number">Listing 8: </span>LCCPS dangling at call-site</label><pre class="src src-C++" id="org4acaf44"><span class="org-keyword">auto</span> <span class="org-comment-delimiter">/* </span><span class="org-comment">thunk_type</span><span class="org-comment-delimiter"> */</span> <span class="org-function-name">sq_plus</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-type">double</span> <span class="org-variable-name">y</span>) {
   <span class="org-keyword">return</span> sq(x)([&amp;](<span class="org-type">double</span> <span class="org-variable-name">sqx</span>) { <span class="org-keyword">return</span> sqx + y; });
 } <span class="org-comment-delimiter">// </span><span class="org-comment">ERROR! The callback has not been invoked yet, `y` has been destructed</span>
 </pre>
@@ -280,12 +290,12 @@ In code that executes a sequence of LCCPS functions, thunks impose one
 extra invocation after each callback attachment.  This leads to a sort
 of <i>chain reaction</i> through the sequenced operations: the completion
 of one operation immediately starts the next one as shown in Listing
-<a href="#org28aaa6c">9</a> &#x2013; this chain reaction behavior
+<a href="#orgb28da10">9</a> &#x2013; this chain reaction behavior
 also happened before, but eagerness made it implicit.
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 9: </span>Hypotenuse function written in LCCPS</label><pre class="src src-C++" id="org28aaa6c"><span class="org-keyword">auto</span> <span class="org-function-name">sq</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>) { <span class="org-keyword">return</span> [=](<span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> [=]() { <span class="org-keyword">return</span> cc(x * x); }; }; }
+<label class="org-src-name"><span class="listing-number">Listing 9: </span>Hypotenuse function written in LCCPS</label><pre class="src src-C++" id="orgb28da10"><span class="org-keyword">auto</span> <span class="org-function-name">sq</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>) { <span class="org-keyword">return</span> [=](<span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> [=]() { <span class="org-keyword">return</span> cc(x * x); }; }; }
 <span class="org-keyword">auto</span> <span class="org-function-name">add</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-type">double</span> <span class="org-variable-name">y</span>) { <span class="org-keyword">return</span> [=](<span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> [=]() { <span class="org-keyword">return</span> cc(x + y); }; }; }
 <span class="org-keyword">auto</span> <span class="org-function-name">sqr</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>) { <span class="org-keyword">return</span> [=](<span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> [=]() { <span class="org-keyword">return</span> cc(sqrt(x)); }; }; }
 <span class="org-keyword">auto</span> <span class="org-function-name">hypotenuse</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-type">double</span> <span class="org-variable-name">y</span>) {
@@ -320,14 +330,14 @@ state machines (FSM):
 <ul class="org-ul">
 <li>Initially the FSM is in a <b>non-configured</b> state.</li>
 
-<li>When the LCCPS function is partially applied to the redex arguments
-the FSM transitions to a <b>disconnected</b> state.  At this point the
-redex does not begin execution, but all the information needed to do
-so is available.</li>
+<li>When the LCCPS function is applied to the redex arguments the FSM
+transitions to a <b>disconnected</b> state.  At this point the redex does
+not begin execution, but all the information needed to do so is
+available.</li>
 
-<li>When the partially applied LCCPS function is appiled to the
-remaining callback arguments the FSM transitions to the <b>connected</b>
-state and a thunk is created to defer execution.</li>
+<li>When the disconnected LCCPS function is appiled to the remaining
+callback arguments the FSM transitions to the <b>connected</b> state and
+a thunk is created to defer execution.</li>
 
 <li>Finally, when the thunk is invoked the execution of the redex
 begins.  Once the redex is resolved, one of the callbacks is applied
@@ -337,7 +347,7 @@ to its result.</li>
 
 <div style="text-align: center;">
 
-<div id="orgfe70d00" class="figure">
+<div id="org9a51cb9" class="figure">
 <p><img src="lazy-curried-cps.png" alt="lazy-curried-cps.png" />
 </p>
 </div>
@@ -346,13 +356,13 @@ to its result.</li>
 
 
 <p>
-This machine clearly extends the CCPS FSM of the <a href="#org162a825">previous section</a>.
+This machine clearly extends the CCPS FSM of the <a href="#orgd229b99">previous section</a>.
 </p>
 </div>
 </div>
-<div id="outline-container-org092eda3" class="outline-2">
-<h2 id="org092eda3">Next steps</h2>
-<div class="outline-text-2" id="text-org092eda3">
+<div id="outline-container-org3426c41" class="outline-2">
+<h2 id="org3426c41">Next steps</h2>
+<div class="outline-text-2" id="text-org3426c41">
 <p>
 The nomenclature of the states and transitions in the FSMs presented
 throughout the post may already give a hint of where this is going to
@@ -364,7 +374,7 @@ everything it needs &#x2013; functionally at least.
 <p>
 We still need to deal with the ugliness of the code, as it would be
 very naive to expect code like that of Listing
-<a href="#org28aaa6c">9</a> to be maintainable or even
+<a href="#orgb28da10">9</a> to be maintainable or even
 pleasant to read.  In the next post we refactor this code and uncover
 some higher order compositional patterns along the way.
 </p>
