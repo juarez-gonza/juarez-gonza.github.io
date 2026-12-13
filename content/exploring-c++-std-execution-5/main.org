@@ -1,0 +1,3 @@
+#+title: Exploring C++ =std::execution= 5
+#+author: Gonzalo Juarez
+

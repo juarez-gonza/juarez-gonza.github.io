@@ -1,31 +1,12 @@
 #+title: Exploring C++ =std::execution= 4
 #+author: Gonzalo Juarez
 
-* Simplified =std::execution=
+Compositional patterns over lazy curried CPS as developed throughout
+the preceding posts in this series, are analogous in many ways to the
+control flow mechanisms proposed by =std::execution=.  The next few
+sections explain these analogies in detail.
 
-Compositional patterns over lazy curried CPS, as developed over the
-last sections, are analogous in many ways to the control flow
-mechanism proposed by =std::execution=:
-
-- Callbacks are analogous to receivers.
-  - Invoking =operator()= / =set_value= on them propagates results
-    through the execution.
-- Thunks are analogous to operation state.
-  - They ensure redex data's lifetime until completion.
-  - Once called / =start=-ed the redex is executed.
-- Lazy curried CPS functions are analogous to senders.
-  - They enclose computation, but do not execute it (lazy).
-  - They are =connect=-ed to a callback / receiver.
-- Compositional patterns are analogous to sender algorithms.
-  - They are parameterized by lazy curried CPS functions / senders and
-    return lazy curried CPS functions / senders.
-  - They describe the way in which computations are composed.
-
-We now procede to translate the developed compositional patterns into
-a structure more alike that of =std::execution='s sender algorithms,
-while we explain some of =std::execution= core terminology.
-
-** Simplified =just=
+* Simplified =just=
 
 The most basic sender algorithm is =just=.  The API for invoking
 =just= is about the same as that of Listing (tbd-link)just -- main
@@ -114,7 +95,7 @@ This concludes the implementation of =just= in the simplified
 # not make sense for there to be a receiver =just_::rcv= -- there are no
 # children senders to which it could be connected to.
 
-** Simplified =then=
+* Simplified =then=
 
 The =then= algorithm is what =std::execution= categorizes as a *sender
 adaptor*.  The parameter list of sender adaptors consists of both
@@ -237,7 +218,7 @@ is depicted in Listing (tbd-link then)thenender-adaptor-step-3]].
   };
 #+END_SRC
 
-** Simplified =let_value=
+* Simplified =let_value=
 
 
 #+BEGIN_SRC C++
@@ -281,7 +262,7 @@ is depicted in Listing (tbd-link then)thenender-adaptor-step-3]].
 #+END_SRC
 
 
-** What about =main=? Re-revisited
+* What about =main=?
 
 #+BEGIN_SRC C++
   namespace sync_wait_ {
@@ -311,8 +292,26 @@ is depicted in Listing (tbd-link then)thenender-adaptor-step-3]].
   }
 #+END_SRC
 
+* Conclusions
+
+- Callbacks are analogous to receivers.
+  - Invoking =operator()= / =set_value= on them propagates results
+    through the execution.
+- Thunks are analogous to operation states.
+  - They ensure redex data's lifetime until completion.
+  - Once called / =start=-ed the redex is executed.
+- Lazy curried CPS functions are analogous to senders.
+  - They enclose computation, but do not execute it (lazy).
+  - They are =connect=-ed to a callback / receiver.
+- Compositional patterns are analogous to sender algorithms.
+  - They are parameterized by lazy curried CPS functions / senders and
+    return lazy curried CPS functions / senders.
+  - They describe the way in which computations are composed.
+
 * Next steps
 
-* Extra: What do Monads have to do in all of this?
+In the next post of this series we will briefly discuss monads and why
+do people often say "senders are just the continuation monad", why
+that is not entirely right, and why it is partially true.
 
 * Recommended material
