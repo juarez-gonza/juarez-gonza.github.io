@@ -51,7 +51,7 @@ post to be as precise with these details when the general idea can be
 
 ** Example 1: Arithmetic expressions
 
-Given the expression =1 + 2 * 3=, the usual precedence rules tell us
+Given the expression =1 + 2 * 3=, the usual precedence rules dictate
 that the first step to be executed is =2 * 3=.  That is, =2 * 3= is
 the redex and =1 + ...= is the continuation.
 
@@ -87,18 +87,21 @@ the redex and =1 + ...= is the continuation.
 #+END_EXPORT
 
 
-While =2 * 3= is executed, the result of =1 + ...= remains
+While =2 * 3= is executed the result of =1 + ...= remains
 undetermined.  We can think of =1 + ...= as being /suspended/ until
-the result of =2 * 3= is available.
+the result of =2 * 3= is made available.  Once the resut is made
+available the computation procedes by substituting the ellipsis in
+=1 + ...= with it.  This substitution process is referred to as
+/applying the continuation/.
 
 
-Once the result is available, we substitute the ellipsis in =1 + ...=
-with it.  This substitution process is commonly known as /applying the
-continuation/.  At this point there is one single step to be executed
-and an empty continuation (no non-immediate next steps).  In other
-words, after executing the redex, the computation is /done/ (see
-[[figure:example-1-1][Figure below]], where the resolved =2 * 3= in the redex is signaled with
-a different font color).
+After applying the continuation there is one single step to be
+executed and an empty continuation (no non-immediate subsequent
+steps).  In other words, the redex is the last step of the
+continuation (see [[figure:example-1-1][Figure below]], where the resolved =2 * 3= in the
+redex is signaled with a different font color).  Once the last step is
+executed, the computation is /done/.
+
 
 #+BEGIN_EXPORT html
 <div style="text-align: center;">
@@ -129,7 +132,6 @@ a different font color).
 </div>
 #+END_EXPORT
 
-
 This silly example already shows a key property of continuations: they
 are comprised not solely of operational descriptions (=+=), but also
 of the data needed to execute these operations once the continuation
@@ -137,13 +139,18 @@ is applied (=1=).
 
 ** Example 2: Subsequent statements
 
-There is no reason to limit the abstraction level of "steps" just to
-arithmetic expressions.  We could take a step to be a statement.  The
-order of execution is given by the usual top-to-bottom statement
-execution.
+There is no reason to limit the abstraction level of steps to simple
+arithmetic expressions.  We could take a step to be any expression,
+statement, a basic block, function call, or sequence of these.  In
+general it does not really matter how granular or abstract a step is
+taken to be when describing a computation, the parts that constitute
+the execution state can still be categorized as long as there is a
+[[https://en.cppreference.com/cpp/atomic/memory_order][/happens-before/]] relation between the steps.
 
 
-Consider
+Consider the following example where steps are statements and the
+happens-before relation is the usual top-to-bottom statement execution
+order.
 
 #+NAME: listing:example-2
 #+CAPTION: Example 2
@@ -153,8 +160,9 @@ Consider
   auto r = sqx + sqy;
 #+END_SRC
 
-A valid execution state has the statement in line 2 as its redex and
-statements of lines 3 as its continuation.
+A valid execution state is one that has the statement in line 2 as its
+redex and the statement of line 3 as its continuation.  This is shown
+diagramatically in the [[figure:example-2][following Figure]].
 
 
 #+BEGIN_EXPORT html
@@ -186,52 +194,8 @@ statements of lines 3 as its continuation.
 </div>
 #+END_EXPORT
 
-Disregarding practicality, it does not really matter how granular or
-abstract a step is taken to be when describing a computation, we can
-still categorize the parts of the execution state.
 
-** Example 3: Function boundaries
-
-So far none of the examples have function calls in them, but this does
-not have to be the case.  Given the function =hypotenuse= as defined
-below
-
-#+NAME: listing:example-3
-#+CAPTION: Example 3
-#+BEGIN_SRC C++ -n
-double hypotenuse(double x, double y) {
-  auto sqx = sq(x);
-  auto sqy = sq(y);
-  auto r = add(sqx, sqy);
-  return sqrt(r);
-}
-#+END_SRC
-If the execution state has =sq(x)= as its redex, then its continuation
-is conformed by the assignment to =sqx=, statements of lines 5, 6 and
-7, and whatever the caller of =hypotenuse= does after =hypotenuse=
-returns.
-
-
-Unlike the preceding examples where steps were always at the same
-abstraction level (either all steps were arithmetic expressions or
-statements), here we have characterized the steps of a computation
-using a mixture of function call expressions, assignments, statements,
-and whatever the caller executes after returning from =hypotenuse=.
-So not only can we take the steps that characterize a computation to
-be as coarse or fine grained as we want -- as shown by Example 2 --,
-but we can also mix and match abstraction levels when describing a
-single computation.
-
-
-Regardless of the abstraction level at which we decide to operate in,
-the continuations can always be thought of as "whatever remains to be
-executed", and the redex as "whatever is immediately executed".
-
-
-The next example shows some more revelant properties of continuations
-and programs.
-
-** Example 4: Conditional branches
+** Example 3: Conditional branches
 <<conditional-branches>>
 
 Consider the ternary expression =rand() % 2 ? foo() : bar()=.  What is
@@ -241,9 +205,9 @@ know the result of =rand() % 2= to determine the continuation?
 #+BEGIN_EXPORT html
 <div style="text-align: center;">
 #+END_EXPORT
-#+NAME: figure:example-4
-#+CAPTION: Continuation and redex in Example 4
-#+BEGIN_SRC dot :file images/example-4.png :cmdline -Kdot -Tpng :exports results
+#+NAME: figure:example-3
+#+CAPTION: Continuation and redex in Example 3
+#+BEGIN_SRC dot :file images/example-3.png :cmdline -Kdot -Tpng :exports results
   digraph G {
     node [shape=box];  
 

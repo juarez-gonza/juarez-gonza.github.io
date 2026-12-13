@@ -3,24 +3,31 @@
 
 The examples presented in [[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-0/main.org][the first entry of this series]] were not very
 interesting.  They were useful to discuss the basics of continuations,
-but they did not do anything interesting with them.  In this post we
-will see how to use objects to represent continuations.
+but we did not do anything interesting with the continuations
+themselves.  In this post we study how objects can be used to
+represent continuations.  This is what renders continuations useful
+for most (if not all) of it usages in practice.
 
 * Continuation Passing Style
 
-C++ has no language construct that allows us to treat continuations
-directly as an object in the language (some languages do have such a
-construct, see [[https://scholarworks.iu.edu/dspace/items/52d1b603-67cd-4ba8-afbb-645cfdaa4f74/full][call/cc in Scheme]]).  What we do have in C++ are
-function objects.  Being objects, they can be constructed, destructed,
-used as function arguments, stored in data structures, etc.
+C++ has no language construct that allows dealing with continuations
+as [[https://defines.vercel.app/define/first-class-continuation.html][first class objects]] of the the language[fn:coroutines] (some languages
+do have such a construct, see [[https://scholarworks.iu.edu/dspace/items/52d1b603-67cd-4ba8-afbb-645cfdaa4f74/full][call/cc in Scheme]]).  What C++ does have
+are function objects.  Being objects, function objects can be
+constructed, destructed, used as function arguments, stored in data
+structures, etc.
 
 
-The core idea of this post is to leverage function objects as
-representations of continuations.  This results in what is known as
-*Continuation Passing Style* (CPS).  The program transformation that
-turns code in /direct-style/ (the usual code, without continuations as
-objects) into CPS is the *CPS transform*, which roughly corresponds to
-the following algorithm:
+[fn:coroutines] Arguable claim due to C++20 coroutines.
+
+
+The core idea of this post is that of leveraging function objects to
+obtain a first class object representation of continuations.  This
+results in what is known as *Continuation Passing Style* (CPS).  The
+program transformation that turns code in /direct-style/ (the usual
+code, without continuations as objects) into CPS is the *CPS
+transform*, which roughly corresponds to the following algorithm:
+
 
 1. Choose some expression =expr= in the program and consider an
    execution state where =expr= is the redex.
@@ -31,8 +38,8 @@ the following algorithm:
    2. Takes one extra invocable parameter per continuation associated
       to =expr= in the original code. These invocables are referred to
       as *callbacks*.
-   3. Returns the result of applying /only one/ of the callbacks to
-      the result of the evaluation =expr=.
+   3. Returns the application of /only one/ of the callbacks to the
+      result of the evaluation of =expr=.
 
 #+NAME: listing:cps-transform-step-3
 #+CAPTION: Direct style to Continuation Passing Style: Callee
@@ -46,7 +53,7 @@ the following algorithm:
 
 
 3. [@3] Apply the CPS function to the data of =expr= that was
-   parameterized by the CPS function, and to one lambda per callback
+   parameterized by the CPS function and to one lambda per callback
    parameter of the CPS function. Each lambda is associated to one of
    the continuations in the original code.  If the associated
    continuation is empty, then the body of the lambda just returns its
@@ -131,7 +138,7 @@ result of the redex.
 <<subsec:what-about-main>>
 
 In the ideal CPS world, everything in a program that is written in CPS
-takes these callback arguments.  In practice this is rarely the case,
+takes these callback arguments.  In practice this is rarely the case
 because most of us have to deal with =main= being the entrypoint of
 our programs.  The signature of =main= cannot be modified, so =main=
 being the entrypoint is at odds with our ideal CPS world.
@@ -155,13 +162,9 @@ should be used to this feeling.
 
 * Next steps
 
-In this post we have given a supreficial understanding of the
-structure of Continuation Passing Style and how it allows us to
-represent continuations as objects of the language (see [[sec:recommended-material][Recommended
-material]] for more in depth discussions of CPS).  Throughout the next
-couple of posts we will apply two more program transformations, each
-providing the features that will ultimately lead us to a simplified
-=std::execution= model.
+Throughout the next few posts we will apply some more program
+transformations that ultimately lead to a simplified =std::execution=
+model.
 
 * Recommended material
 <<sec:recommended-material>>

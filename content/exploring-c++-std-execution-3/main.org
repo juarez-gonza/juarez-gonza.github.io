@@ -62,8 +62,8 @@ what we will do throughout the rest of the post.
 
 Lifting in the context of CPS occurs whenever some data is carried
 from the direct style world to the CPS world.  The general pattern can
-be obtained by applying the transformations seen throughout the
-previous posts to the identity function as shown in Listing
+be obtained by applying the program transformations studied throughout
+the previous posts to the identity function as shown in Listing
 [[listing:transforming-the-identity]] below.
 
 #+NAME: listing:transforming-the-identity
@@ -79,9 +79,7 @@ previous posts to the identity function as shown in Listing
   auto identity_lccps(auto x) { return [=](auto cc) { return [=]() { return cc(x); }; }; };    
 #+END_SRC
 
-The general pattern in =std::execution= goes under the name of =just=,
-as shown below renamed below (the code is the exact same
-=identity_lccps= in Listing [[listing:transforming-the-identity]]).
+The general pattern in =std::execution= goes under the name of =just=.
 
 #+NAME: listing:just
 #+CAPTION: Lifting with =just=
@@ -95,19 +93,19 @@ auto just(auto value) {
 }
 #+END_SRC
 
-A distinctive property of =just= is that when applied to =value= it
-produces a [[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-2/main.org][disconnected LCCPS function]], but its argument itself is
-/not/ a disconnected LCCPS function.  This separates =just= from the
-rest of the compositional patterns that we will study in this post.
-In general though, there are more compositional patterns with this
-property and they are called *disconnected LCCPS factories*.
+A distinctive property of =just= is that its application produces a
+[[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-2/main.org][disconnected LCCPS function]], but its argument is /not/ a disconnected
+LCCPS function.  This separates =just= from the rest of the
+compositional patterns that we will study in this post.  The
+compositional patterns that are not parameterized over disconnected
+LCCPS functions are called *disconnected LCCPS factories*.
 
 ** Compositional pattern 2: Sequencing
 
 A basic compositional pattern between computations is using the
 outputs of one computation as the inputs of the next computation.
-This is what is usually referred to as functional composition of
-functions =f(x)= and =g(x)= as =g(f(x))=.
+This is what is usually referred to as functional composition
+=g(f(x))= of functions =f(x)= and =g(x)= .
 
 
 Unlike =just=, whose input is simply data, composition requires two
@@ -120,8 +118,8 @@ a bell).  This can be answered following some structured reasoning:
 
 - We want to forward the output of =f= to =g=.  Without modifying =f=
   or =g= source code, in CPS this can only be done via callbacks.  So
-  =f= cannot be a connected LCCPS function (thunks do not accept
-  callback arguments).
+  =f= cannot be a connected LCCPS function, because that would make it
+  a thunk, and thunks do not accept callback arguments.
 
 - If =f= was a plain LCCPS function, then we would need to pass =f='s
   redex arguments into the compositional pattern just to be forwarded
@@ -129,12 +127,12 @@ a bell).  This can be answered following some structured reasoning:
   the compositional pattern.
 
 The only viable option thus is for =f= to be a disconnected LCCPS
-function.  The reasoning to discover =g='s shape is much simpler.
-Since we want =g= to depend on =f='s result, it must be a LCCPS
-function -- it is the only allowed way to draw such a data dependency
-because the alternatives only accept empty or callback-only argument
-lists.  The resulting compositional pattern is called =let_value= and
-its implementation can be seen in Listing [[listing:let_value]].
+function.  =g='s shape is much simpler to reason about.  Since we want
+=g= to depend on =f='s result, it must be a LCCPS function -- it is
+the only allowed way to draw such a data dependency, the
+alternatives only accept empty or callback-only argument lists.  The
+resulting compositional pattern is called =let_value= and its
+implementation is shown in Listing [[listing:let_value]].
 
 #+NAME: listing:let_value
 #+CAPTION: Sequencing with =let_value=
@@ -154,7 +152,7 @@ auto let_value(auto f_disconnected_lccps, auto g_lccps) {
 #+END_SRC
 
 
-=let_value= in a LCCPS function that:
+=let_value= is a LCCPS function that:
 
 1. Connects =f= to a callback that forwards its arguments as redex data
    arguments of =g=.
@@ -164,18 +162,19 @@ auto let_value(auto f_disconnected_lccps, auto g_lccps) {
 3. Immediately triggers the execution of =g= after connecting it.
 
 
-Algorithms like =let_value= whose input parameter list holds at least
-one disconnected LCCPS are called *disconnected LCCPS adaptors*.
-Their analogous in =std::execution= comprise the library's API surface
-(more on these analogies in the [[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-4/main.org][next post]]).
+LCCPS functions like =let_value= whose input parameter list holds at
+least one disconnected LCCPS (=f=) are called *disconnected LCCPS
+adaptors*.  Their analogous in =std::execution= comprise most of the
+library's API surface (more on these analogies in the [[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-4/main.org][next post]]).
 
 ** Compositional pattern 3: Mapping
 
-The last adaptor we will study is a sort of lifting from direct style
-to LCCPS, like =just=, but for mapping functions instead of data (that
-is, functions suitable for =std::transform=).  Its purpose is
-transforming the output of a preceding computation and forwarding the
-transformed result to the next computation (see Listing [[listing:then]]).
+The next compositional pattern we will study is a sort of lifting from
+direct style to LCCPS, like =just=, but for mapping functions instead
+of data (that is, functions suitable for =std::transform=).  Its
+purpose is transforming the output of a preceding computation and
+forwarding the transformed result to the next computation (see Listing
+[[listing:then]]).
 
 #+NAME: listing:then
 #+CAPTION: Mapping with =then=
@@ -191,12 +190,14 @@ transformed result to the next computation (see Listing [[listing:then]]).
   }
 #+END_SRC
 
+=then= is another example of a disconnected LCCPS adaptor.
+
 ** Refactoring the =hypotenuse= example with compositional patterns
 
 In [[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-2/main.org][the previous post]] we ended up with something that was functionally
 satisfactory in terms of the simplified =std::execution= semantics,
-but the quality of the result was hardly maintainable (for readability
-purposes this code is shown in Listing
+but the quality of the resulting code was hardly acceptable (for
+readability purposes this code is shown in Listing
 [[listing:lazy-curried-cps-hypotenuse]]).
 
 #+NAME: listing:lazy-curried-cps-hypotenuse
@@ -247,10 +248,11 @@ auto hypotenuse(double x, double y) {
 
 There are still some issues such as the nesting of blocks in
 =hypotenuse=, but there has undoubtedly been some serious improvement
-in the readability and the intention expressed by refactored code.
-Just like using STL algorithms often makes the intent of code clearer
-than the equivalent code using raw loops, code that uses compositional
-patterns makes the intent clearer than the equivalent using raw CPS.
+in the readability and the intentionality expressed in the refactored
+code.  Just like using STL algorithms often makes the intent of code
+clearer than the equivalent code using raw loops, code that uses
+compositional patterns makes the intent clearer than the equivalent
+using raw CPS.
 
 ** What about main? Revisited
 
@@ -258,9 +260,8 @@ For the sake of completeness, let us deal with =main=.  We have
 [[file:~/u/juarez-gonza.github.io/content/exploring-c++-std-execution-1/main.org][already discussed]] =main= being a bridge between direct style and CPS.
 The compositional pattern that achieves this "bridging" is
 =sync_wait=.  Its implementation simply triggers the thunk of the
-previous computation after attaching a callback that "leaks" the
-result of the previous computation into the direct style world (see
-Listing [[listing:sync-wait]]).
+previous computation after attaching a callback that "leaks" its
+argument into the direct style world (see Listing [[listing:sync-wait]]).
 
 
 #+NAME: listing:sync-wait
@@ -280,7 +281,7 @@ Listing [[listing:sync-wait]]).
 Its usage is indistinguishable from a regular direct style function
 call, with the particularity that the type of the result of the
 computation must be known ahead of time because at this point there is
-no way for it to deduce it automatically.
+no way for our code to deduce it automatically.
 
 
 #+NAME: listing:main-with-sync-wait
