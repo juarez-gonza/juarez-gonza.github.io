@@ -201,7 +201,7 @@ So far we have not made any assumption on the frequency at which the
 TSC gets updated, known as the /TSC frequency/.  If we want to measure
 in time units and we just want a monotonically increasing steady
 source that has a somewhat high degree of granularity, then using the
-TSC should be fine.
+TSC should be fine (as far as I know).
 
 
 But what if we want to measure at the finest level of granularity: CPU
@@ -215,6 +215,6 @@ being steady clock (only god knows how many existing applications
 would have broken).
 
 
-The easy way to check the TSC frequency in the systems I have worked
-with is using the =turbostat= tool.  This tool provides many real time
-metrics on the CPUs, one of these is the =TSC_MHz= column.
+# The easy way to check the TSC frequency in the systems I have worked
+# with is using the =turbostat= tool.  This tool provides many real time
+# metrics on the CPUs, one of these is the =TSC_MHz= column.
