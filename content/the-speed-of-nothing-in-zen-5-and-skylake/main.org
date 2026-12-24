@@ -68,7 +68,8 @@ the best of my knowledge.
 * Counting time instead of cycles
 
 The simplest way to convert cycles to some unit of measurement of time
-relies in knowing the number of cycles a CPU core executes per second.
+relies in knowing the number of cycles a CPU core executes per unit of
+time.
 
 \begin{equation*}
   \text{time} = \frac{\text{cycles}}{\text{frequency}}
@@ -117,10 +118,11 @@ a single process. The operating system may preempt a process to
 
 
 There are many ways to isolate a subset of cores from these
-mechanisms.  This configuration too depends a lot on the distribution,
-kernel version, targeted microarchitecture and the server vendor.  See
-[[https://docs.amd.com/api/khub/documents/_14Mb83E5M2M77pK_mh3jQ/content][Performance Tuning Guidelines for Low Latency Response on AMD EPYC™
-7002 Series Processor Based Servers]] for some examples.
+mechanisms.  Just like frequency scaling, configuring these factors
+also depends a lot on the distribution, kernel version, targeted
+microarchitecture and the server vendor.  See [[https://docs.amd.com/api/khub/documents/_14Mb83E5M2M77pK_mh3jQ/content][Performance Tuning
+Guidelines for Low Latency Response on AMD EPYC™ 7002 Series Processor
+Based Servers]] for some examples.
 
 * Serializing =RDTSC=
 
@@ -209,4 +211,5 @@ this is not necessarily the case.  The feature that triggered this
 change is frequency scaling. TSC was initially a /steady clock/
 (i.e. updated at a constant rate), had it followed the CPU clock on a
 CPU that implements frequency scaling, then it would no longer be a
-steady clock.
+steady clock (only god knows how many existing applications would have
+broken).
