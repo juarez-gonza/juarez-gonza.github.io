@@ -53,8 +53,8 @@ microarchitectural level.  These are some of the pending issues:
 3. Does =RDTSC= itself incur some cost? How is this cost accounted for
    in our measurements?
 
-4. By definition TSC is updated on every "clock cycle", but it does
-   not say /which/ clock:
+4. By definition the value of the TSC represents the number of CPU
+   cycles, but we still do not know a few things about the TSC:
 
    4.1. How frequent is the TSC updated?
 
@@ -74,33 +74,41 @@ relies in knowing the number of cycles a CPU core executes per second.
   \text{time} = \frac{\text{cycles}}{\text{frequency}}
 \end{equation*}
 
-The problem with this is that modern CPUs implement [[https://www.intel.com/content/www/us/en/support/articles/000088048/processors.html][frequency scaling]]
-for performance and power efficiency reasons.  The way to procede
-depends on whether our CPU features =constant_tsc= and =nonstop_tsc=:
-
-- =constant_tsc= states that the TSC is incremented at a constant
-  frequency, regardless of the frequency the CPU is running at.
-
-- =nonstop_tsc= states that the TSC is incremented even when the CPU
-  is in a [[https://gist.github.com/wmealing/2dd2b543c4d3cff6cab7][C-state]].
-
-Their presence can be verified from the output of a command such as
-=lscpu= in Linux.
+The problem with using this formula is that modern CPUs implement
+[[https://www.intel.com/content/www/us/en/support/articles/000088048/processors.html][frequency scaling]] for performance and power efficiency reasons.
+Disabling frequency scaling should enable us to use the formula above.
+This can be done in a variety of ways, from kernel boot parameters all
+the way to BIOS settings -- the configuration method largely depends
+on properties of the particular system such as kernel version, Linux
+distribution, server vendor, etc.
 
 
-If these features are not present in the CPU, frequency scaling may be
-disabled via kernel boot parameters or via BIOS settings.  Disabling
-it should enable us to use the formula above in the absence of
-=constant_tsc= and =nonstop_tsc=.  Moreover, having a constant CPU
-frequency is key to the reproducibility of results, so I usually
-configure constant CPU frequency even if =constant_tsc= and
-=nonstop_tsc= are featured by the CPU.
+# The way to procede
+# depends on whether our CPU features =constant_tsc= and =nonstop_tsc=:
+
+# - =constant_tsc= states that the TSC is incremented at a constant
+#   frequency, regardless of the frequency the CPU is running at.
+
+# - =nonstop_tsc= states that the TSC is incremented even when the CPU
+#   is in a [[https://gist.github.com/wmealing/2dd2b543c4d3cff6cab7][C-state]].
+
+# Their presence can be verified from the output of a command such as
+# =lscpu= in Linux.
 
 
-There is one (big) issue left however, and it is that our measurements
-may still be (very) noisy even at a constant TSC frequency.  Typically
-a CPU core is not used by a single process. The operating system may
-preempt a process to
+# If these features are not present in the CPU, frequency scaling may be
+# disabled via kernel boot parameters or via BIOS settings.  Disabling
+# it should enable us to use the formula above in the absence of
+# =constant_tsc= and =nonstop_tsc=.  Moreover, having a constant CPU
+# frequency is key to the reproducibility of results, so I usually
+# configure constant CPU frequency even if =constant_tsc= and
+# =nonstop_tsc= are featured by the CPU.
+
+
+After disabling frequency scaling there is one (big) issue left
+however, and it is that our measurements may still be (very) noisy
+even at a constant CPU frequency.  Typically a CPU core is not used by
+a single process. The operating system may preempt a process to
 
 - handle an interruption request (IRQ), or
 
@@ -109,8 +117,8 @@ preempt a process to
 
 
 There are many ways to isolate a subset of cores from these
-mechanisms.  In Linux these depend a lot on the distribution, kernel
-version, targeted microarchitecture and the server vendor.  See
+mechanisms.  This configuration too depends a lot on the distribution,
+kernel version, targeted microarchitecture and the server vendor.  See
 [[https://docs.amd.com/api/khub/documents/_14Mb83E5M2M77pK_mh3jQ/content][Performance Tuning Guidelines for Low Latency Response on AMD EPYC™
 7002 Series Processor Based Servers]] for some examples.
 
@@ -193,9 +201,12 @@ want a monotonically increasing steady source that has a somewhat high
 degree of granularity, then using the TSC should be fine.
 
 
-But what if we want to measure to the finest granularity level of
-granularity: CPU cycles.  Is the TSC updated on every CPU cycle? Well,
-it depends.  In the classic Pentium chips where the TSC was
-introduced, it used to be the case that the TSC was updated on every
-CPU clock cycle.  Nowadays that is not the case, partly because of the
-introduction of frequency scaling.
+But what if we want to measure at the finest level of granularity: CPU
+cycles.  Is the TSC updated on every CPU cycle? Well, it depends.  In
+the classic Pentium chips where the TSC was introduced, it used to be
+the case that the TSC was updated on every CPU clock cycle.  Nowadays
+this is not necessarily the case.  The feature that triggered this
+change is frequency scaling. TSC was initially a /steady clock/
+(i.e. updated at a constant rate), had it followed the CPU clock on a
+CPU that implements frequency scaling, then it would no longer be a
+steady clock.
