@@ -210,6 +210,12 @@ the case that the TSC was updated on every CPU clock cycle.  Nowadays
 this is not necessarily the case.  The feature that triggered this
 change is frequency scaling. TSC was initially a /steady clock/
 (i.e. updated at a constant rate), had it followed the CPU clock on a
-CPU that implements frequency scaling, then it would no longer be a
-steady clock (only god knows how many existing applications would have
-broken).
+CPU that implements frequency scaling, then it would have stopped
+being steady clock (only god knows how many existing applications
+would have broken).
+
+
+The easy way to check what is the frequency at which the TSC gets
+updated (/TSC frequency/) in the systems I have worked with is using
+the =turbostat= tool.  This tool provides many real time metrics on
+the CPUs, one of these is the =TSC_MHz= column.
