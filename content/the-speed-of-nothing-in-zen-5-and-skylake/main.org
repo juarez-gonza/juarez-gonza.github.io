@@ -56,7 +56,8 @@ microarchitectural level.  These are some of the pending issues:
 4. By definition the value of the TSC represents the number of CPU
    cycles, but we still do not know a few things about the TSC:
 
-   4.1. How frequent is the TSC updated?
+   4.1. How close can we get to measuring a single cycle? How granular
+   is the TSC?
 
    4.2. Is the TSC shared across different cores?
 
@@ -193,7 +194,7 @@ second option against more modern alternatives -- this is discussed in
 Instruction Set Architectures]].
 
 
-* How often is TSC updated?
+* What is the granularity of the TSC?
 
 So far we have not made any assumption on the frequency at which the
 TSC gets updated.  If we want to measure time and we just want a
@@ -290,4 +291,5 @@ but for single socket systems it is usually synchronized across
 different cores (AMD seems to [[https://docs.amd.com/r/en-US/ug1586-onload-user/Timer-TSC-Stability][ensure it]], I have had a harder time
 finding information for intel).  For certainty's sake, it does not
 hurt to pin the process to a specific core to be sure we are always
-reading from the same TSC register.
+reading from the same TSC register when measuring with a pair of
+time-stamps.
