@@ -60,8 +60,6 @@ microarchitectural level.  These are some of the pending issues:
 
    4.2. Is the TSC shared across different cores?
 
-   4.3. Do Skylake and Zen 5 agree in any of this?
-
 In the next few sections I will try to answer some these questions to
 the best of my knowledge.
 
@@ -198,23 +196,98 @@ Instruction Set Architectures]].
 * How often is TSC updated?
 
 So far we have not made any assumption on the frequency at which the
-TSC gets updated, known as the /TSC frequency/.  If we want to measure
-in time units and we just want a monotonically increasing steady
-source that has a somewhat high degree of granularity, then using the
-TSC should be fine (as far as I know).
+TSC gets updated.  If we want to measure time and we just want a
+monotonically increasing steady source that has a somewhat high degree
+of granularity, then using the TSC should be fine (as far as I know).
 
 
 But what if we want to measure at the finest level of granularity: CPU
 cycles.  Is TSC frequency $=$ CPU frequency?  Well, it depends.  In
 the classic Pentium chips where the TSC was introduced, that used to
 be the case.  Nowadays, not necessarily.  The feature that triggered
-this change is frequency scaling. TSC was initially a /steady clock/
-(i.e. updated at a constant rate), had it followed the CPU clock on a
-CPU that implements frequency scaling, then it would have stopped
-being steady clock (only god knows how many existing applications
-would have broken).
+this change is frequency scaling. From the very first days TSC was a
+/steady clock/ (i.e. updated at a constant rate).  If it followed the
+CPU clock on a CPU that implements frequency scaling, then it would
+have stopped being steady clock (only god knows how many existing
+applications would have broken).
 
 
-# The easy way to check the TSC frequency in the systems I have worked
-# with is using the =turbostat= tool.  This tool provides many real time
-# metrics on the CPUs, one of these is the =TSC_MHz= column.
+Most modern x86 CPUs support [[https://docs.amd.com/r/en-US/ug1586-onload-user/Timer-TSC-Stability][invariant TSC]]. This feature is reported
+in =/proc/cpuinfo/= as two different flags:
+
+- =constant_tsc=: ensures the TSC is updated at a constant rate,
+  independent of processer frequency scaling.
+
+- =nonstop_tsc=: ensures the TSC is updated even when the processor
+  enters a C-state.
+
+
+As per the actual values for the frequency of the CPU and the TSC, the
+=turbostat= tool provides real time information.  If =constant_tsc=
+and =nonstop_tsc= are supported, then the =TSC_MHz= column should be
+the same for all cores and approximately constant for the whole
+duration of the capture.  This is shown below for both of the system's
+I have been playing with.
+
+#+NAME: listing:turbostat-xeon
+#+CAPTION: =turbostat= output in Intel Xeon Gold 6248
+#+begin_src sh
+  # turbostat --show TSC_MHz
+  ...
+  TSC_MHz
+  2494
+  2494
+  2494
+  2494
+  2494
+  2494
+  2494
+  2494
+  ...
+
+  # lscpu | grep "CPU MHz"
+  CPU MHz:            2500.000
+
+#+end_src
+
+#+NAME: listing:turbostat-amd-epyc
+#+CAPTION: =turbostat= output in AMD EPYC 9655P
+#+begin_src sh
+  # turbostat --show TSC_MHz
+  ...
+  TSC_MHz
+  2596
+  2596
+  2596
+  2596
+  2596
+  2596
+  2596
+  2596
+  ...
+
+  # cpupower frequency-info
+  ...
+  boost state support:
+    Supported: no
+    Active: no
+    Boost States: 0
+    Total States: 3
+    Pstate-P0:  2600MHz
+    Pstate-P1:  2000MHz
+    Pstate-P2:  1500MHz    
+#+end_src
+
+These captures also show that the =TSC_MHz= is quite close to
+=CPU_MHz=.  This is explained by the fact that TSC in both the Zen 5
+and the Skylake (Xeon) increments at the rate specified by the P0
+state (see [[https://www.intel.la/content/dam/www/public/us/en/documents/manuals/64-ia-32-architectures-software-developer-vol-3b-part-2-manual.pdf][Intel Software Developer Manual Vol 3B Part 2 Ch 17.15]] and
+[[https://kolegite.com/EE_library/datasheets_and_manuals/CPU/AMD_EPYC/Programming_manual_17h.pdf][AMD Processor Programming Reference for AMD family 17h Ch 2.1.11]]).
+
+
+Invariant TSC not only ensures a stable TSC frequency within cores,
+but for single socket systems it is usually synchronized across
+different cores (AMD seems to [[https://docs.amd.com/r/en-US/ug1586-onload-user/Timer-TSC-Stability][ensure it]], I have had a harder time
+finding information for intel).  For certainty's sake, it does not
+hurt to pin the process to a specific core to be sure we are always
+reading from the same TSC register.
