@@ -1,0 +1,156 @@
+#+title: The speed of nothing (in Zen 5 and Skylake)
+#+author: Gonzalo Juarez
+
+In this post I will explain some mechanisms that may be used to
+measure small regions of instructions in Zen 5 (AMD) and Skylake
+(Intel) architectures.
+
+
+Recently I have been trying to debug some cache prefetcher behavior in
+both Zen 5 and Skylake CPUs.  A common technique to do so consists in
+touching memory that is initially not residing in cache with some
+particular access pattern, followed by timing the cache line access we
+care about.  The last step is done using code similar to the one
+displayed in the listing below
+
+#+NAME: listing:initial-measurement
+#+CAPTION: Measuring cache line access
+#+include: ./code/dummy_begin_end.cpp src c++ :lines "13-18"
+
+(for more on the prefetcher behavior see [[https://abertschi.ch/blog/2022/prefetching/][/flush+reload/ protocol]]).
+
+
+Luckily Intel had me covered with these relatively outdated guides:
+
+- [[https://www.ccsl.carleton.ca/~jamuir/rdtscpm1.pdf][Using the RDTSC Instruction for Performance Monitoring]]
+
+- [[https://cis.temple.edu/~qzeng/cis3207-spring18/files/ia-32-ia-64-benchmark-code-execution-paper.pdf][How to Benchmark Code Execution Times on Intel® IA-32 and IA-64 Instruction Set Architectures]]
+
+Both guides serve as an introduction to the time-stamp counter (/TSC/)
+offered in Intel Pentium and subsequent models.  The first entry
+defines this counter as a 64-bit register that is incremented every
+clock cycle.  The instruction that reads the TSC is =RDTSC=.
+
+This is great news for us because we can just replace =now()= in the
+Listing above with the intrinsic =__rdtsc()= and be done with it.
+
+#+NAME: listing:initial-rdtsc-measurement
+#+CAPTION: Measuring cache line access with RDTSC
+#+include: ./code/dummy_begin_end.cpp src c++ :lines "21-26"
+
+There are some pending issues though:
+
+1. TSC counts cycles. Unlike micro or nanoseconds, Cycles are not a
+   unit of measurement of time.
+
+2. RDTSC is a [[https://www.felixcloutier.com/x86/rdtsc][/non-serializing/]] instruction.  That is, instructions
+   may be reordered around it by the CPU out of order execution -- so
+   the cache line access cost may not be entirely accounted for
+   between the timed code region!
+
+3. Does RDTSC itself incur some cost? How is this cost accounted for
+   in our measurements?
+
+4. The definition says TSC is updated on every "clock cycle", but it
+   does not say /which/ clock:
+
+   4.1. Is the TSC updated on every CPU core cycle?
+
+   4.2. Does the TSC have the same value across different cores?
+
+   4.3. Do Skylake and Zen 5 agree in any of this?
+
+In the next few sections I will try to answer some these questions.
+
+* Counting time instead of cycles
+
+The simplest way to convert cycles to some unit of measurement of time
+relies in knowing the number of cycles a CPU core executes per second.
+
+\begin{equation*}
+  \text{time} = \frac{\text{cycles}}{\text{frequency}}
+\end{equation*}
+
+The problem with this is that the CPU frequency [[https://www.intel.com/content/www/us/en/support/articles/000088048/processors.html][throttles]] for
+performance and power efficiency reasons.  CPU throttling may be
+disabled via kernel parameters or via BIOS settings.
+
+
+Disabling throttling provides a great opportunity to do some noise
+reduction by isolating some cores and disabling IRQs on these cores
+(both via kernel boot parameters).  This does not affect the frequency
+of the CPU but it does enhance the reproducibility of results.  There
+are many more tunings to be done for latency predictibility, see for
+example [[https://docs.amd.com/api/khub/documents/_14Mb83E5M2M77pK_mh3jQ/content][Performance Tuning Guidelines for Low Latency Response on AMD
+EPYC™ 7002 Series Processor Based Servers]].
+
+* Serializing RDTSC
+
+The already referenced [[https://www.ccsl.carleton.ca/~jamuir/rdtscpm1.pdf][Using the RDTSC Instruction for Performance
+Monitoring]] has a whole chapter discussing issues affecting RDTSC, the
+first of which being /out of order execution/.
+
+
+In the code of [[listing:initial-rdtsc-measurement][Listing 2]], placed below for readability, a cache miss
+in the second line would prolongue the execution time of the
+corresponding load.  This provides a great opportunity for our out of
+order execution pipeline to finalize the execution of the final
+=__rdtsc()= before the load it is supposed to measure.
+
+#+NAME: listing:initial-rdtsc-measurement-copy
+#+CAPTION: Measuring cache line access with RDTSC (copied from [[listing:initial-rdtsc-measurement][Listing 2]]) 
+#+include: ./code/dummy_begin_end.cpp src c++ :lines "21-26"
+
+
+To avoid this scenario we recur to serializing instructions such as
+[[https://www.felixcloutier.com/x86/lfence][LFENCE]].  LFENCE does not execute until preceding instructions have
+completed locally (i.e.  writes may not yet be globally visible), and
+no subsequent instruction begins execution until LFENCE completes
+(fetching may take place, but not even speculative execution may
+begin).
+
+#+NAME: listing:initial-rdtsc-lfence-measurement
+#+CAPTION: Measuring cache line access with RDTSC and LFENCE
+#+include: ./code/dummy_begin_end.cpp src c++ :lines "29-40"
+
+In the preceding code
+
+- =LFENCE 1= ensures no prior computation is ordered after the =begin= time-stamp.
+
+- =LFENCE 2= ensures =end= time-stamp is not reordered before the computation,
+  and that the computation has fully finished by the time =end= is computed.
+
+- =LFENCE 3= ensures =total_access_cycles= computation is not
+  reordered before =end= time-stamp (avoids enlarging the timed region).
+
+
+/Question/: Why is there no =LFENCE= after =begin=? Could an
+instruction in the measured region finalize before the initial
+=RDTSC=?  The referenced Intel guides and online searching seem to
+agree on the presented convention but I have not seen this point being
+addressed (maybe I am just bad at searching information).
+
+
+Modern x86 instruction sets have added a new instruction: =RDTSCP=.
+This instrcution is a =RDTSC= that waits until all previous
+instructions have executed. So the code can be rewritten to
+
+#+NAME: listing:initial-rdtscp-lfence-measurement
+#+CAPTION: Measuring cache line access with RDTSCP and LFENCE
+#+include: ./code/dummy_begin_end.cpp src c++ :lines "43-52"
+
+The advantage of =RDTSCP= is, again, the incurred cost and the
+stability of its cost.  This leads us to the next section.
+
+
+* The cost of RDTSC
+
+[[https://www.ccsl.carleton.ca/~jamuir/rdtscpm1.pdf][Using the RDTSC Instruction for Performance Monitoring]] uses =CPUID=
+instruction to serialize, but =CPUID= does much more than serializing
+and its incurred cost as well the stability of this cost makes it a
+second option against more modern alternatives -- this is discussed in
+[[https://cis.temple.edu/~qzeng/cis3207-spring18/files/ia-32-ia-64-benchmark-code-execution-paper.pdf][How to Benchmark Code Execution Times on Intel® IA-32 and IA-64
+Instruction Set Architectures]].
+
+
+* How often is TSC updated?

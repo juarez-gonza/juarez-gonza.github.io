@@ -23,6 +23,8 @@ This should be populated some day...
 
 [[file:dynamic-dispatch-and-pairings-of-natural-numbers/main.org][State machines, dynamic multi-dispatch, and pairings of natural numbers]]
 
+[[file:the-speed-of-nothing-in-zen-5-and-skylake/main.org][The speed of nothing (in Zen 5 and Skylake)]]
+
 * Generative AI on this site
 
 All the words, code, math and their mistakes in this site are written
