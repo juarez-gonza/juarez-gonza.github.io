@@ -9,9 +9,10 @@ measure small regions of instructions in Zen 5 (AMD) and Cascade Lake
 Recently I have been trying to debug some cache prefetcher behavior in
 both Zen 5 and Cascade Lake CPUs.  A common technique to do so
 consists in touching memory that is initially not residing in cache
-using some access pattern of interest, followed by timing the cache
-line access we care about.  The last step is done using code similar
-to the one displayed in the listing below
+using some access pattern of interest, followed by timing a single
+cache line access to determine if that line was cached or not.  The
+last step is done using code similar to the one displayed in the
+listing below
 
 #+NAME: listing:initial-measurement
 #+CAPTION: Measuring cache line access
@@ -53,11 +54,10 @@ microarchitectural level.  These are some of the pending issues:
 3. Does =RDTSC= itself incur some cost? How is this cost accounted for
    in our measurements?
 
-4. By definition the value of the TSC represents the number of CPU
-   cycles, but we still do not know a few things about the TSC:
+4. How does the TSC handle frequency scaling?
 
    4.1. What is the resolution of the TSC? In other words, how close
-   can we get to measuring a single cycle?
+        can we get to measuring a single cycle?
 
    4.2. Is the TSC shared across different cores?
 
@@ -76,12 +76,112 @@ time.
 \end{equation*}
 
 The problem with using this formula is that modern CPUs implement
-[[https://www.intel.com/content/www/us/en/support/articles/000088048/processors.html][frequency scaling]] for performance and power efficiency reasons.
-Disabling frequency scaling should enable us to use the formula above.
-This can be done in a variety of ways, from kernel boot parameters all
-the way to BIOS settings -- the configuration method largely depends
-on properties of the particular platform such as kernel version, Linux
-distribution, server vendor, etc.
+[[https://www.intel.com/content/www/us/en/support/articles/000088048/processors.html][frequency scaling]] for performance and power efficiency reasons. In
+other words, the CPU frequency may change over time.
+
+
+Frequency scaling provoked a change of nature in the way the TSC is
+defined.  Before scaling, TSC did track CPU cycles.  In that time this
+meant that the TSC was
+
+- monotonically increasing, and
+
+- steady (i.e. updated at a constant rate).
+
+Had the TSC scaled its frequency along the CPU, then the steady
+property would no longer hold (breaking god knows how many
+applications).
+
+
+Because of this, modern x86 CPUs (since 2007 for AMD, a bit later for
+Intel) support [[https://docs.amd.com/r/en-US/ug1586-onload-user/Timer-TSC-Stability][invariant TSC]]. This feature is reported in
+=/proc/cpuinfo= as two different flags:
+
+- =constant_tsc=: ensures the TSC is updated at a constant rate,
+  independent of processer frequency scaling.
+
+- =nonstop_tsc=: ensures the TSC is updated even when the processor
+  enters a C-state.
+
+This is a fundamental change to the definition of TSC.  Now it no
+longer tracks CPU cycles per se, but rather "TSC cycles".  Now TSC is
+a measure of elapsed time instead of a measure of CPU cycles.
+
+/Side note/: Invariant TSC not only ensures a stable TSC frequency
+within cores, but for single socket systems (my case) it is usually
+synchronized across different cores -- AMD seems to [[https://docs.amd.com/r/en-US/ug1586-onload-user/Timer-TSC-Stability][ensure it]], I have
+had a harder time finding information for Intel.  For certainty's
+sake, it does not hurt to pin the process to a specific core at the
+beginning of the benchmark to be sure we are always reading from the
+same TSC register when measuring with a pair of time-stamps.  
+
+
+Of course there is way to bring back a constant CPU frequency.  This
+is advisable even in the presence of invariant TSC because it is
+crucial for the reproducibility of results.  Disabling frequency
+scaling can be done in a variety of ways, from kernel boot parameters
+all the way to BIOS settings -- the configuration method largely
+depends on properties of the particular platform such as kernel
+version, Linux distribution, server vendor, etc.
+
+
+After disabling frequency scaling in Zen 5 and Cascade Lake, the TSC
+frequency and the CPU frequency match again (see the [[listing:turbostat-cascade][Listings below]]).
+This is explained by the fact that TSC in both the Zen 5 and the
+Cascade Lake increments at the rate specified by the P0 state of the
+CPU (see [[https://www.intel.la/content/dam/www/public/us/en/documents/manuals/64-ia-32-architectures-software-developer-vol-3b-part-2-manual.pdf][Intel Software Developer Manual Vol 3B Part 2 Ch 17.15]] and
+[[https://docs.amd.com/v/u/en-US/57238_C1_pub_049][PPR for AMD family 1Ah Vol 1 Ch 2.1.12]]).
+
+
+#+NAME: listing:turbostat-cascade
+#+CAPTION: =turbostat= output in Cascade Lake
+#+begin_src sh
+  # turbostat --show TSC_MHz
+  ...
+  TSC_MHz
+  2494
+  2494
+  2494
+  2494
+  2494
+  2494
+  2494
+  2494
+  ...
+
+  # lscpu | grep "CPU MHz"
+  CPU MHz:            2500.000
+
+#+end_src
+
+#+NAME: listing:turbostat-zen
+#+CAPTION: =turbostat= output in Zen 5 CPU
+#+begin_src sh
+  # turbostat --show TSC_MHz
+  ...
+  TSC_MHz
+  2596
+  2596
+  2596
+  2596
+  2596
+  2596
+  2596
+  2596
+  ...
+
+  # cpupower frequency-info
+  ...
+  boost state support:
+    Supported: no
+    Active: no
+    Boost States: 0
+    Total States: 3
+    Pstate-P0:  2600MHz
+    Pstate-P1:  2000MHz
+    Pstate-P2:  1500MHz    
+#+end_src
+
 
 
 # The way to procede
@@ -106,10 +206,10 @@ distribution, server vendor, etc.
 # =nonstop_tsc= are featured by the CPU.
 
 
-After disabling frequency scaling there is one (big) issue left
-however, and it is that our measurements may still be (very) noisy
-even at a constant core frequency.  Typically a core is not used by
-a single process. The operating system may preempt a process to
+Even without frequency scaling, there is one (big) issue left, and it
+is that our measurements may still be (very) noisy.  Typically a core
+is not used by a single process. The operating system may preempt a
+process to
 
 - handle an interruption request (IRQ), or
 
@@ -263,7 +363,7 @@ outlined below just because.  =Clock= is a class template whose
 $\mathbb{V}(v)$, $\mathbb{V}(l)$, and the global minimum to be
 subtracted can be used to compare measurement strategies against each
 other, and that is precisely what we will do with =RDTSC+LFENCE= and
-=RDTSCP=.  The results below corresponds to the output of [[https://codeberg.org/juarez-gonza/gjq/src/commit/10338fb39bbd9167ff3af319d34321f9f039782c/calibration/counter_stability/main.cpp][my
+=RDTSCP=.  The results below correspond to the output of [[https://codeberg.org/juarez-gonza/gjq/src/commit/10338fb39bbd9167ff3af319d34321f9f039782c/calibration/counter_stability/main.cpp][my
 implementation]] of the algorithm just described.
 
 
@@ -395,15 +495,6 @@ have stopped being steady clock (only god knows how many existing
 applications would have broken).
 
 
-Most modern x86 CPUs support [[https://docs.amd.com/r/en-US/ug1586-onload-user/Timer-TSC-Stability][invariant TSC]]. This feature is reported
-in =/proc/cpuinfo= as two different flags:
-
-- =constant_tsc=: ensures the TSC is updated at a constant rate,
-  independent of processer frequency scaling.
-
-- =nonstop_tsc=: ensures the TSC is updated even when the processor
-  enters a C-state.
-
 
 As per the actual values for the frequency of the CPU and the TSC, the
 =turbostat= tool provides real time information.  If =constant_tsc=
@@ -412,66 +503,5 @@ the same for all cores and approximately constant for the whole
 duration of the capture.  This is shown below for both of the system's
 I have been playing with.
 
-#+NAME: listing:turbostat-cascade
-#+CAPTION: =turbostat= output in Cascade Lake
-#+begin_src sh
-  # turbostat --show TSC_MHz
-  ...
-  TSC_MHz
-  2494
-  2494
-  2494
-  2494
-  2494
-  2494
-  2494
-  2494
-  ...
-
-  # lscpu | grep "CPU MHz"
-  CPU MHz:            2500.000
-
-#+end_src
-
-#+NAME: listing:turbostat-zen
-#+CAPTION: =turbostat= output in Zen 5 CPU
-#+begin_src sh
-  # turbostat --show TSC_MHz
-  ...
-  TSC_MHz
-  2596
-  2596
-  2596
-  2596
-  2596
-  2596
-  2596
-  2596
-  ...
-
-  # cpupower frequency-info
-  ...
-  boost state support:
-    Supported: no
-    Active: no
-    Boost States: 0
-    Total States: 3
-    Pstate-P0:  2600MHz
-    Pstate-P1:  2000MHz
-    Pstate-P2:  1500MHz    
-#+end_src
-
 These captures also show that the =TSC_MHz= is quite close to the core
-frequency.  This is explained by the fact that TSC in both the Zen 5
-and the Cascade Lake increments at the rate specified by the P0 state
-of the CPU (see [[https://www.intel.la/content/dam/www/public/us/en/documents/manuals/64-ia-32-architectures-software-developer-vol-3b-part-2-manual.pdf][Intel Software Developer Manual Vol 3B Part 2 Ch 17.15]]
-and [[https://docs.amd.com/v/u/en-US/57238_C1_pub_049][PPR for AMD family 1Ah Vol 1 Ch 2.1.12]]).
-
-
-Invariant TSC not only ensures a stable TSC frequency within cores,
-but for single socket systems (my case) it is usually synchronized
-across different cores -- AMD seems to [[https://docs.amd.com/r/en-US/ug1586-onload-user/Timer-TSC-Stability][ensure it]], I have had a harder
-time finding information for Intel.  For certainty's sake, it does not
-hurt to pin the process to a specific core at the beginning of the
-benchmark to be sure we are always reading from the same TSC register
-when measuring with a pair of time-stamps.
+frequency.  
