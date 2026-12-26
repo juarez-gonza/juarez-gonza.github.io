@@ -23,6 +23,8 @@ This should be populated some day...
 
 [[file:dynamic-dispatch-and-pairings-of-natural-numbers/main.org][State machines, dynamic multi-dispatch, and pairings of natural numbers]]
 
+[[file:measuring-the-speed-of-nothing-zen-5-and-cascade-lake/main.org][Measuring the speed of nothing (Zen 5 and Cascade Lake)]]
+
 * Generative AI on this site
 
 All the words, code, math and their mistakes in this site are written
