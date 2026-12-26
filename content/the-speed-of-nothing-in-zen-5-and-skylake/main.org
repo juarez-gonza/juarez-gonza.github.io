@@ -198,11 +198,11 @@ quantities to obtain a somewhat faithful duration of the timed region
 (up to the resolution of the measurement mechanism itself).
 
 
-The contents of this section are based on [[https://cis.temple.edu/~qzeng/cis3207-spring18/files/ia-32-ia-64-benchmark-code-execution-paper.pdf][How to Benchmark Code
-Execution Times on Intel® IA-32 and IA-64 Instruction Set
-Architectures]] those of.  The main technique explained in this guide is
-an algorithm that tries to detect the stability of the variance of the
-measurements.
+Contents of this section are based on [[https://cis.temple.edu/~qzeng/cis3207-spring18/files/ia-32-ia-64-benchmark-code-execution-paper.pdf][How to Benchmark Code Execution
+Times on Intel® IA-32 and IA-64 Instruction Set Architectures]].  The
+main technique explained in this guide is an algorithm that tries to
+detect the stability of the variance of measurements over empty time
+regions.
 
 /Side note/: The guide claims the algorithm serves as a "proof" of
 [[https://en.wikipedia.org/wiki/Ergodicity][ergodicity]], but I have my doubts about that claim.  Seems more like a
@@ -212,30 +212,32 @@ have more time to study the claim.
 
 
 The general idea is to setup a system with minimal noise (no
-preemption and constant frequency, as discussed a [[sec:counting-time][couple of sections
-ago]]) and take an ensemble of $M$ runs $\{ m_i \}_{i=1}^M$, each
-consisting of $N$ empty region measurements.  Then compute
+preemption and constant frequency, as discussed a
+[[sec:counting-time][couple of sections ago]]) and build an ensemble
+of $M$ runs $\{ m_i \}_{i=1}^M$, each consisting of $N$ empty region
+measurements.  Then compute
 
-- the sample variances within runs $v = \{\mathbb{V}(m_i)\}_{i=1}^M$
+- the sample variances within runs $v := \{\mathbb{V}(m_i)\}_{i=1}^M$
   and the variance of sample variances $\mathbb{V}(v)$; and
 
-- the minimum values of each run $l = \{\min(m_i) \}_{i=1}^M$ and the
+- the minimum values of each run $l := \{\min(m_i) \}_{i=1}^M$ and the
   variance of these minimums $\mathbb{V}(l)$.
 
-The rationale behind using these estimators is that:
+These estimators are useful because:
 
 - The sample variance is an unbiased estimator of the variance.  Small
   variance of sample variances provides confidence on the precision of
   the sample variance as an estimator.  This is important because
   sample variance feeds into confidence intervals and error
-  estimations in general.
+  propagation.
 
-- The minimum observed overhead can be used as a pessimistic estimator
-  of the overhead to subtract from the timed region.  This should be
-  ok as long as the minimum observed overhead is stable across runs.
+- The minimum observed overhead can be used as a conservative
+  estimator of the overhead to be subtracted from timed region
+  measurements.  This should be ok as long as the minimum observed
+  overhead is stable across runs (low variance).
 
-A measurement strategy is regarded "usable" as long as $\mathbb{V}(v)$
-and $\mathbb{V}(l)$ are close or equal to zero.
+A measurement strategy is regarded /usable/ when $\mathbb{V}(v)$ and
+$\mathbb{V}(l)$ are close or equal to zero.
 
 
 The code for constructing the ensembles is simple enough, but it
@@ -244,19 +246,119 @@ outlined below just because.  =Clock= is a class template whose
 
 #+NAME: listing:ouline-clock-stability
 #+CAPTION: Outline of data gathering for clock stability test
-#+include: ./code/stability.cpp src c++ :lines "12-26"
+#+include: ./code/stability.cpp src c++ :lines "12-24"
+
+$\mathbb{V}(v)$ and $\mathbb{V}(l)$, and the global minimum to be
+subtracted can be used to compare measurement strategies, and that is
+precisely what we will do with =RDTSC+LFENCE= and =RDTSCP=.  The
+results below corresponds to the output of [[https://codeberg.org/juarez-gonza/gjq/src/commit/10338fb39bbd9167ff3af319d34321f9f039782c/calibration/counter_stability/main.cpp][my implementation]] of the
+algorithm just described.
 
 
-These statistics can be used to compare measurement strategies, and
-that is precisely what we will do with =RDTSC+LFENCE= and =RDTSCP=.
+#+NAME: listing:stability-rdtsc-lfence
+#+CAPTION: =LFENCE= + =RDTSC= strategy overhead stability in Zen 5 platform
+#+begin_src sh
+  Run      Variance     Mean         Min          Max         
+  ----------------------------------------------------------------------
+  0        150          60           52           78          
+  1        150          60           52           78          
+  2        149          60           52           156         
+  3        150          60           52           78              
+  ...
+  10       150          60           52           78          
+  11       151          60           52           78          
+  12       150          60           52           130         
+  13       150          60           52           78                
+  ...
+  96       150          60           52           78          
+  97       150          60           52           78          
+  98       150          60           52           78          
+  99       151          60           52           130           
+  Mean of Variances: 149
+  Variance of Variances: 0
+  Variance of Minimums: 0
+#+end_src
 
+
+#+NAME: listing:stability-rdtscp
+#+CAPTION: =RDTSCP= strategy overhead stability in Zen 5 platform
+#+begin_src sh
+  Run      Variance     Mean         Min          Max         
+  ----------------------------------------------------------------------
+  0        139          70           52           78          
+  1        139          70           52           78          
+  2        140          70           52           156         
+  3        139          70           52           78
+  ...    
+  10       140          70           52           156         
+  11       139          70           52           156         
+  12       139          70           52           156         
+  13       140          70           52           78
+  ...
+  96       139          70           52           78          
+  97       139          70           52           78          
+  98       140          70           52           78          
+  99       139          70           52           78          
+  Mean of Variances: 139
+  Variance of Variances: 0
+  Variance of Minimums: 0
+#+end_src
+
+We could of course enchance our understanding of the measurement
+strategies with more data about percentiles to get a clearer picture
+of the corresponding distributions, but at first sight we can say that
+both strategies can be regarded as usable ($\mathbb{V}(l) =
+\mathbb{V}(v) = 0$).  The results above do seem to point at =RDTSCP=
+being somewhat lighter than =LFENCE= + =RDTSC= mean wise and less
+noisy due to its lower mean of variances, but this has no statistical
+significance so far.  Since the guide proposes using the minimum as
+the conservative overhead, the two methods would impose the same
+overhead to our measurements.
+
+
+The same algorithm may show large results when a system has a lot of
+noise due to poor configuration (preemption, frequency scaling).  The
+output below corresponds to the Cascade Lake platform where noise was
+caught in the measurements -- most likely some sort of preemption,
+because the process was pinned to a core and frequency scaling was
+properly disabled.
+
+#+NAME: listing:stability-rdtscp-cascade-lake
+#+CAPTION: =RDTSCP= strategy overhead stability in noisy Cascade Lake platform
+#+begin_src sh
+  Run      Variance     Mean         Min          Max         
+  ----------------------------------------------------------------------
+  0        1321         34           32           9918        
+  1        0            33           32           36          
+  2        903          34           32           8072        
+  3        597          34           32           5746
+  ...
+  10       1765         34           32           9788        
+  11       0            33           32           36          
+  12       566          34           32           5666        
+  13       1183         34           32           8446
+  ...
+  96       672          34           32           6000        
+  97       2055         34           32           8890        
+  98       696          34           32           8376        
+  99       2066         34           32           8928        
+  Mean of Variances: 948
+  Variance of Variances: 10075212
+  Variance of Minimums: 0  
+#+end_src
+
+Even though minimum and means seem to be stable, the outliers across
+the ensembles are not.  This makes a mess out of the variance of
+sample variances.  Again, the result in this case does not imply
+=RDTSCP= sucks as a measurement strategy, but rather that the system
+is ill configured.
 
 * What is the resolution of the TSC?
 
 So far we have not made any assumption on the frequency at which the
 TSC gets updated.  If we want to measure time and we just want a
-monotonically increasing steady source that has a somewhat high degree
-of granularity, then using the TSC should be fine (as far as I know).
+monotonically increasing steady source that has a high resolution,
+then using the TSC should be fine (as far as I know).
 
 
 But what if we want to measure at the finest level of granularity: CPU
