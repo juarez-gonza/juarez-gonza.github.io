@@ -56,8 +56,8 @@ microarchitectural level.  These are some of the pending issues:
 4. By definition the value of the TSC represents the number of CPU
    cycles, but we still do not know a few things about the TSC:
 
-   4.1. How granular is the TSC? In other words, how close can we get
-   to measuring a single cycle?
+   4.1. What is the resolution of the TSC? In other words, how close
+   can we get to measuring a single cycle?
 
    4.2. Is the TSC shared across different cores?
 
@@ -234,14 +234,13 @@ The rationale behind using these estimators is that:
   of the overhead to subtract from the timed region.  This should be
   ok as long as the minimum observed overhead is stable across runs.
 
-A measurement method is regarded "usable" as long as $\mathbb{V}(v)$
+A measurement strategy is regarded "usable" as long as $\mathbb{V}(v)$
 and $\mathbb{V}(l)$ are close or equal to zero.
 
 
 The code for constructing the ensembles is simple enough, but it
 outlined below just because.  =Clock= is a class template whose
-=start= and =end= implement some measuring strategy (such as the
-=LFENCE+RDTSC= or the =RDTSCP= explained in the previous chapter).
+=start= and =end= implement some measurement strategy.
 
 #+NAME: listing:ouline-clock-stability
 #+CAPTION: Outline of data gathering for clock stability test
@@ -252,7 +251,7 @@ These statistics can be used to compare measurement strategies, and
 that is precisely what we will do with =RDTSC+LFENCE= and =RDTSCP=.
 
 
-* What is the granularity of the TSC?
+* What is the resolution of the TSC?
 
 So far we have not made any assumption on the frequency at which the
 TSC gets updated.  If we want to measure time and we just want a
