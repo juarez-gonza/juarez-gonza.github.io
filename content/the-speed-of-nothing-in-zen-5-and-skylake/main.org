@@ -65,6 +65,7 @@ In the next few sections I will try to answer some these questions to
 the best of my knowledge.
 
 * Counting time instead of cycles
+<<sec:counting-time>>
 
 The simplest way to convert cycles to some unit of measurement of time
 relies in knowing the number of cycles a core executes per unit of
@@ -79,7 +80,7 @@ The problem with using this formula is that modern CPUs implement
 Disabling frequency scaling should enable us to use the formula above.
 This can be done in a variety of ways, from kernel boot parameters all
 the way to BIOS settings -- the configuration method largely depends
-on properties of the particular system such as kernel version, Linux
+on properties of the particular platform such as kernel version, Linux
 distribution, server vendor, etc.
 
 
@@ -118,9 +119,7 @@ a single process. The operating system may preempt a process to
 
 There are many ways to isolate a subset of cores from these
 mechanisms.  Just like frequency scaling, configuring these factors
-also depends a lot on the distribution, kernel version, targeted
-microarchitecture and the server vendor.  See
-[[https://docs.amd.com/api/khub/documents/_14Mb83E5M2M77pK_mh3jQ/content][Performance
+also depends a lot on the platform's properties.  See [[https://docs.amd.com/api/khub/documents/_14Mb83E5M2M77pK_mh3jQ/content][Performance
 Tuning Guidelines for Low Latency Response on AMD EPYC™ 7002 Series
 Processor Based Servers]] for some examples.
 
@@ -191,12 +190,66 @@ section.
 
 * The cost of =RDTSC=
 
-[[https://www.ccsl.carleton.ca/~jamuir/rdtscpm1.pdf][Using the =RDTSC= Instruction for Performance Monitoring]] uses =CPUID=
-instruction to serialize, but =CPUID= does much more than serializing
-and its incurred cost as well the stability of this cost makes it a
-second option against more modern alternatives -- this is discussed in
-[[https://cis.temple.edu/~qzeng/cis3207-spring18/files/ia-32-ia-64-benchmark-code-execution-paper.pdf][How to Benchmark Code Execution Times on Intel® IA-32 and IA-64
-Instruction Set Architectures]].
+It would be naive to think that measuring via =RDTSC= is free of
+[[https://en.wikipedia.org/wiki/Observational_error][observational errors]].  The more interesting question is whether the
+overhead introduced by it can be estimated.  If the answer is
+positive, then we can subtract the overhead from the measured
+quantities to obtain a somewhat faithful duration of the timed region
+(up to the resolution of the measurement mechanism itself).
+
+
+The contents of this section are based on [[https://cis.temple.edu/~qzeng/cis3207-spring18/files/ia-32-ia-64-benchmark-code-execution-paper.pdf][How to Benchmark Code
+Execution Times on Intel® IA-32 and IA-64 Instruction Set
+Architectures]] those of.  The main technique explained in this guide is
+an algorithm that tries to detect the stability of the variance of the
+measurements.
+
+/Side note/: The guide claims the algorithm serves as a "proof" of
+[[https://en.wikipedia.org/wiki/Ergodicity][ergodicity]], but I have my doubts about that claim.  Seems more like a
+necessary condition of ergodicity, if anything. I am a bit out of my
+comfort zone discussing stochastics, so I will let that slide until I
+have more time to study the claim.
+
+
+The general idea is to setup a system with minimal noise (no
+preemption and constant frequency, as discussed a [[sec:counting-time][couple of sections
+ago]]) and take an ensemble of $M$ runs $\{ m_i \}_{i=1}^M$, each
+consisting of $N$ empty region measurements.  Then compute
+
+- the sample variances within runs $v = \{\mathbb{V}(m_i)\}_{i=1}^M$
+  and the variance of sample variances $\mathbb{V}(v)$; and
+
+- the minimum values of each run $l = \{\min(m_i) \}_{i=1}^M$ and the
+  variance of these minimums $\mathbb{V}(l)$.
+
+The rationale behind using these estimators is that:
+
+- The sample variance is an unbiased estimator of the variance.  Small
+  variance of sample variances provides confidence on the precision of
+  the sample variance as an estimator.  This is important because
+  sample variance feeds into confidence intervals and error
+  estimations in general.
+
+- The minimum observed overhead can be used as a pessimistic estimator
+  of the overhead to subtract from the timed region.  This should be
+  ok as long as the minimum observed overhead is stable across runs.
+
+A measurement method is regarded "usable" as long as $\mathbb{V}(v)$
+and $\mathbb{V}(l)$ are close or equal to zero.
+
+
+The code for constructing the ensembles is simple enough, but it
+outlined below just because.  =Clock= is a class template whose
+=start= and =end= implement some measuring strategy (such as the
+=LFENCE+RDTSC= or the =RDTSCP= explained in the previous chapter).
+
+#+NAME: listing:ouline-clock-stability
+#+CAPTION: Outline of data gathering for clock stability test
+#+include: ./code/stability.cpp src c++ :lines "12-26"
+
+
+These statistics can be used to compare measurement strategies, and
+that is precisely what we will do with =RDTSC+LFENCE= and =RDTSCP=.
 
 
 * What is the granularity of the TSC?
