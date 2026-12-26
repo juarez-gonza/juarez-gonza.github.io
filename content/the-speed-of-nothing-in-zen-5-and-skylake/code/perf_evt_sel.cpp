@@ -76,6 +76,12 @@ inline perf_event_attr configure_event(std::uint32_t type, std::uint64_t config,
 int main() {
   bool is_amd = false;
 
+  cpu_set_t set;
+  CPU_ZERO(&set);
+  CPU_SET(sched_getcpu(), &set);
+  if (sched_setaffinity(0, sizeof(set), &set) != 0)
+    throw std::runtime_error("Could not pin thread to a cpu");
+
   EventInfo info = is_amd ?
     EventInfo{"LsNotHaltedCyc", PERF_TYPE_RAW, amd_cycles_not_halted}
     : EventInfo{"UnHalted Core Cycles", PERF_TYPE_RAW, intel_unhalted_core_cycles};
