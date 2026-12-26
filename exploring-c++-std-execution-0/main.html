@@ -21,16 +21,15 @@
 <h2>Table of Contents</h2>
 <div id="text-table-of-contents" role="doc-toc">
 <ul>
-<li><a href="#orgbc75452">Computation and continuations</a>
+<li><a href="#org4ee6647">Computation and continuations</a>
 <ul>
-<li><a href="#orgb8a5912">Example 1: Arithmetic expressions</a></li>
-<li><a href="#orgbc877e9">Example 2: Subsequent statements</a></li>
-<li><a href="#org0823e15">Example 3: Function boundaries</a></li>
-<li><a href="#orgd5d68ec">Example 4: Conditional branches</a></li>
+<li><a href="#org45e47fe">Example 1: Arithmetic expressions</a></li>
+<li><a href="#org547d8db">Example 2: Subsequent statements</a></li>
+<li><a href="#org73aeef1">Example 3: Conditional branches</a></li>
 </ul>
 </li>
-<li><a href="#orgc984524">Next steps</a></li>
-<li><a href="#orgf5e112e">Recommended material</a></li>
+<li><a href="#org0895529">Next steps</a></li>
+<li><a href="#org75aafd3">Recommended material</a></li>
 </ul>
 </div>
 </div>
@@ -41,9 +40,9 @@ framework for asynchronous computation proposed for standardization:
 understanding of <code>std::execution</code>'s API and the rationale behind it
 from first principles &#x2013; or at least my understanding of it.
 </p>
-<div id="outline-container-orgbc75452" class="outline-2">
-<h2 id="orgbc75452">Computation and continuations</h2>
-<div class="outline-text-2" id="text-orgbc75452">
+<div id="outline-container-org4ee6647" class="outline-2">
+<h2 id="org4ee6647">Computation and continuations</h2>
+<div class="outline-text-2" id="text-org4ee6647">
 <p>
 We begin with the bare basics of the concepts behind <code>std::execution</code>:
 computations and continuations.
@@ -65,18 +64,18 @@ latter steps conform the <b>continuation</b>.
 
 <div style="text-align: center;">
 
-<div id="org03aaca5" class="figure">
+<div id="orgb48c36e" class="figure">
 <p><img src="images/computation-continuation-redex.png" alt="computation-continuation-redex.png" />
 </p>
 </div>
 
 </div>
 </div>
-<div id="outline-container-orgb8a5912" class="outline-3">
-<h3 id="orgb8a5912">Example 1: Arithmetic expressions</h3>
-<div class="outline-text-3" id="text-orgb8a5912">
+<div id="outline-container-org45e47fe" class="outline-3">
+<h3 id="org45e47fe">Example 1: Arithmetic expressions</h3>
+<div class="outline-text-3" id="text-org45e47fe">
 <p>
-Given the expression <code>1 + 2 * 3</code>, the usual precedence rules tell us
+Given the expression <code>1 + 2 * 3</code>, the usual precedence rules dictate
 that the first step to be executed is <code>2 * 3</code>.  That is, <code>2 * 3</code> is
 the redex and <code>1 + ...</code> is the continuation.
 </p>
@@ -84,7 +83,7 @@ the redex and <code>1 + ...</code> is the continuation.
 
 <div style="text-align: center;">
 
-<div id="org07729d0" class="figure">
+<div id="orgf3809ff" class="figure">
 <p><img src="images/example-1.png" alt="example-1.png" />
 </p>
 </div>
@@ -93,31 +92,33 @@ the redex and <code>1 + ...</code> is the continuation.
 
 
 <p>
-While <code>2 * 3</code> is executed, the result of <code>1 + ...</code> remains
+While <code>2 * 3</code> is executed the result of <code>1 + ...</code> remains
 undetermined.  We can think of <code>1 + ...</code> as being <i>suspended</i> until
-the result of <code>2 * 3</code> is available.
+the result of <code>2 * 3</code> is made available.  Once the resut is made
+available the computation procedes by substituting the ellipsis in
+<code>1 + ...</code> with it.  This substitution process is referred to as
+<i>applying the continuation</i>.
 </p>
 
 
 <p>
-Once the result is available, we substitute the ellipsis in <code>1 + ...</code>
-with it.  This substitution process is commonly known as <i>applying the
-continuation</i>.  At this point there is one single step to be executed
-and an empty continuation (no non-immediate next steps).  In other
-words, after executing the redex, the computation is <i>done</i> (see
-<a href="#orgd605fc3">Figure below</a>, where the resolved <code>2 * 3</code> in the redex is signaled with
-a different font color).
+After applying the continuation there is one single step to be
+executed and an empty continuation (no non-immediate subsequent
+steps).  In other words, the redex is the last step of the
+continuation (see <a href="#org16a3103">Figure below</a>, where the resolved <code>2 * 3</code> in the
+redex is signaled with a different font color).  Once the last step is
+executed, the computation is <i>done</i>.
 </p>
+
 
 <div style="text-align: center;">
 
-<div id="orgd605fc3" class="figure">
+<div id="org16a3103" class="figure">
 <p><img src="images/example-1-1.png" alt="example-1-1.png" />
 </p>
 </div>
 
 </div>
-
 
 <p>
 This silly example already shows a key property of continuations: they
@@ -127,107 +128,55 @@ is applied (<code>1</code>).
 </p>
 </div>
 </div>
-<div id="outline-container-orgbc877e9" class="outline-3">
-<h3 id="orgbc877e9">Example 2: Subsequent statements</h3>
-<div class="outline-text-3" id="text-orgbc877e9">
+<div id="outline-container-org547d8db" class="outline-3">
+<h3 id="org547d8db">Example 2: Subsequent statements</h3>
+<div class="outline-text-3" id="text-org547d8db">
 <p>
-There is no reason to limit the abstraction level of "steps" just to
-arithmetic expressions.  We could take a step to be a statement.  The
-order of execution is given by the usual top-to-bottom statement
-execution.
+There is no reason to limit the abstraction level of steps to simple
+arithmetic expressions.  We could take a step to be any expression,
+statement, a basic block, function call, or sequence of these.  In
+general it does not really matter how granular or abstract a step is
+taken to be when describing a computation, the parts that constitute
+the execution state can still be categorized as long as there is a
+<a href="https://en.cppreference.com/cpp/atomic/memory_order"><i>happens-before</i></a> relation between the steps.
 </p>
 
 
 <p>
-Consider
+Consider the following example where steps are statements and the
+happens-before relation is the usual top-to-bottom statement execution
+order.
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 1: </span>Example 2</label><pre class="src src-C++" id="org5bf6013"><span class="linenr">1: </span><span class="org-keyword">auto</span> <span class="org-variable-name">sqx</span> = x * x;
+<label class="org-src-name"><span class="listing-number">Listing 1: </span>Example 2</label><pre class="src src-C++" id="orgf59cf2f"><span class="linenr">1: </span><span class="org-keyword">auto</span> <span class="org-variable-name">sqx</span> = x * x;
 <span class="linenr">2: </span><span class="org-keyword">auto</span> <span class="org-variable-name">sqy</span> = y * y;
 <span class="linenr">3: </span><span class="org-keyword">auto</span> <span class="org-variable-name">r</span> = sqx + sqy;
 </pre>
 </div>
 
 <p>
-A valid execution state has the statement in line 2 as its redex and
-statements of lines 3 as its continuation.
+A valid execution state is one that has the statement in line 2 as its
+redex and the statement of line 3 as its continuation.  This is shown
+diagramatically in the <a href="#org1bcee9c">following Figure</a>.
 </p>
 
 
 <div style="text-align: center;">
 
-<div id="org7f56fa0" class="figure">
+<div id="org1bcee9c" class="figure">
 <p><img src="images/example-2.png" alt="example-2.png" />
 </p>
 </div>
 
 </div>
-
-<p>
-Disregarding practicality, it does not really matter how granular or
-abstract a step is taken to be when describing a computation, we can
-still categorize the parts of the execution state.
-</p>
 </div>
 </div>
-<div id="outline-container-org0823e15" class="outline-3">
-<h3 id="org0823e15">Example 3: Function boundaries</h3>
-<div class="outline-text-3" id="text-org0823e15">
+<div id="outline-container-org73aeef1" class="outline-3">
+<h3 id="org73aeef1">Example 3: Conditional branches</h3>
+<div class="outline-text-3" id="text-org73aeef1">
 <p>
-So far none of the examples have function calls in them, but this does
-not have to be the case.  Given the function <code>hypotenuse</code> as defined
-below
-</p>
-
-<div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 2: </span>Example 3</label><pre class="src src-C++" id="org606171f"><span class="linenr">1: </span><span class="org-type">double</span> <span class="org-function-name">hypotenuse</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-type">double</span> <span class="org-variable-name">y</span>) {
-<span class="linenr">2: </span>  <span class="org-keyword">auto</span> <span class="org-variable-name">sqx</span> = sq(x);
-<span class="linenr">3: </span>  <span class="org-keyword">auto</span> <span class="org-variable-name">sqy</span> = sq(y);
-<span class="linenr">4: </span>  <span class="org-keyword">auto</span> <span class="org-variable-name">r</span> = add(sqx, sqy);
-<span class="linenr">5: </span>  <span class="org-keyword">return</span> sqrt(r);
-<span class="linenr">6: </span>}
-</pre>
-</div>
-<p>
-If the execution state has <code>sq(x)</code> as its redex, then its continuation
-is conformed by the assignment to <code>sqx</code>, statements of lines 5, 6 and
-7, and whatever the caller of <code>hypotenuse</code> does after <code>hypotenuse</code>
-returns.
-</p>
-
-
-<p>
-Unlike the preceding examples where steps were always at the same
-abstraction level (either all steps were arithmetic expressions or
-statements), here we have characterized the steps of a computation
-using a mixture of function call expressions, assignments, statements,
-and whatever the caller executes after returning from <code>hypotenuse</code>.
-So not only can we take the steps that characterize a computation to
-be as coarse or fine grained as we want &#x2013; as shown by Example 2 &#x2013;,
-but we can also mix and match abstraction levels when describing a
-single computation.
-</p>
-
-
-<p>
-Regardless of the abstraction level at which we decide to operate in,
-the continuations can always be thought of as "whatever remains to be
-executed", and the redex as "whatever is immediately executed".
-</p>
-
-
-<p>
-The next example shows some more revelant properties of continuations
-and programs.
-</p>
-</div>
-</div>
-<div id="outline-container-orgd5d68ec" class="outline-3">
-<h3 id="orgd5d68ec">Example 4: Conditional branches</h3>
-<div class="outline-text-3" id="text-orgd5d68ec">
-<p>
-<a id="orgb3d6740"></a>
+<a id="org153ab0c"></a>
 </p>
 
 <p>
@@ -238,8 +187,8 @@ know the result of <code>rand() % 2</code> to determine the continuation?
 
 <div style="text-align: center;">
 
-<div id="orgd6cae59" class="figure">
-<p><img src="images/example-4.png" alt="example-4.png" />
+<div id="orge6b59d6" class="figure">
+<p><img src="images/example-3.png" alt="example-3.png" />
 </p>
 </div>
 
@@ -263,9 +212,9 @@ runtime information.
 </div>
 </div>
 </div>
-<div id="outline-container-orgc984524" class="outline-2">
-<h2 id="orgc984524">Next steps</h2>
-<div class="outline-text-2" id="text-orgc984524">
+<div id="outline-container-org0895529" class="outline-2">
+<h2 id="org0895529">Next steps</h2>
+<div class="outline-text-2" id="text-org0895529">
 <p>
 In this post we have settled some basics of continutions and their
 properties via examples.  The continutaions we have dealt with,
@@ -276,8 +225,8 @@ of <code>std::execution</code>.
 </p>
 </div>
 </div>
-<div id="outline-container-orgf5e112e" class="outline-2">
-<h2 id="orgf5e112e">Recommended material</h2>
+<div id="outline-container-org75aafd3" class="outline-2">
+<h2 id="org75aafd3">Recommended material</h2>
 </div>
 <div id="footnotes">
 <h2 class="footnotes">Footnotes: </h2>

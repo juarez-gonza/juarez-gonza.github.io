@@ -21,17 +21,20 @@
 <h2>Table of Contents</h2>
 <div id="text-table-of-contents" role="doc-toc">
 <ul>
-<li><a href="#orgabe1d05">Computational basis &amp; compositional patterns</a>
+<li><a href="#org440ced2">Computational basis &amp; compositional patterns</a>
 <ul>
-<li><a href="#org4a6825e">Compositional pattern 1: Lifting</a></li>
-<li><a href="#orgb05b261">Compositional pattern 2: Sequencing</a></li>
-<li><a href="#orgdf92842">Compositional pattern 3: Mapping</a></li>
-<li><a href="#orgb42d629">Refactoring the <code>hypotenuse</code> example with compositional patterns</a></li>
-<li><a href="#org0ef5ce6">What about main? Revisited</a></li>
-<li><a href="#org5c22080">Computational basis for computation</a></li>
+<li><a href="#org2b68d2b">Compositional pattern 1: Lifting</a></li>
+<li><a href="#org75a7c45">Compositional pattern 2: Sequencing</a></li>
+<li><a href="#org7dec266">Compositional pattern 3: Mapping</a></li>
+<li><a href="#org69a8868">Refactoring the <code>hypotenuse</code> example with compositional patterns</a></li>
+<li><a href="#orgd4f6cf5">What about main? Revisited</a></li>
+<li><a href="#org282fe32">Computational basis for computation</a></li>
 </ul>
 </li>
-<li><a href="#org27cf06a">Next steps</a></li>
+<li><a href="#orgfaf8799">Senders &amp; Receivers</a></li>
+<li><a href="#org16c8878">Conclusions</a></li>
+<li><a href="#org4502719">Next steps</a></li>
+<li><a href="#org1c2881f">Appendix: Compositional patterns in S&amp;R slang</a></li>
 </ul>
 </div>
 </div>
@@ -51,9 +54,9 @@ that allow us to compose LCCPS functions in the most basic manners.
 The refactored code is syntactically identical to the analogous
 <code>std::execution</code> code (and semantically closely similar to it).
 </p>
-<div id="outline-container-orgabe1d05" class="outline-2">
-<h2 id="orgabe1d05">Computational basis &amp; compositional patterns</h2>
-<div class="outline-text-2" id="text-orgabe1d05">
+<div id="outline-container-org440ced2" class="outline-2">
+<h2 id="org440ced2">Computational basis &amp; compositional patterns</h2>
+<div class="outline-text-2" id="text-org440ced2">
 <p>
 In Elements of Programming, a <b>computational basis for a type</b> is
 defined as the finite set of procedures that enable the construction
@@ -96,19 +99,19 @@ be expressible in terms of redex and continuations.  This is precisely
 what we will do throughout the rest of the post.
 </p>
 </div>
-<div id="outline-container-org4a6825e" class="outline-3">
-<h3 id="org4a6825e">Compositional pattern 1: Lifting</h3>
-<div class="outline-text-3" id="text-org4a6825e">
+<div id="outline-container-org2b68d2b" class="outline-3">
+<h3 id="org2b68d2b">Compositional pattern 1: Lifting</h3>
+<div class="outline-text-3" id="text-org2b68d2b">
 <p>
 Lifting in the context of CPS occurs whenever some data is carried
 from the direct style world to the CPS world.  The general pattern can
-be obtained by applying the transformations seen throughout the
-previous posts to the identity function as shown in Listing
-<a href="#org48a8ea5">1</a> below.
+be obtained by applying the program transformations studied throughout
+the previous posts to the identity function as shown in Listing
+<a href="#org12fc37d">1</a> below.
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 1: </span>Identity from direct style to LCCPS</label><pre class="src src-C++" id="org48a8ea5"><span class="org-comment-delimiter">// </span><span class="org-comment">direct-style identity
+<label class="org-src-name"><span class="listing-number">Listing 1: </span>Identity from direct style to LCCPS</label><pre class="src src-C++" id="org12fc37d"><span class="org-comment-delimiter">// </span><span class="org-comment">direct-style identity
 </span><span class="org-keyword">auto</span> <span class="org-function-name">identity</span>(<span class="org-keyword">auto</span> <span class="org-variable-name">x</span>) { <span class="org-keyword">return</span> x; };
 <span class="org-comment-delimiter">// </span><span class="org-comment">CPS identity
 </span><span class="org-keyword">auto</span> <span class="org-function-name">identity_cps</span>(<span class="org-keyword">auto</span> <span class="org-variable-name">x</span>, <span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> cc(x); };
@@ -120,13 +123,11 @@ previous posts to the identity function as shown in Listing
 </div>
 
 <p>
-The general pattern in <code>std::execution</code> goes under the name of <code>just</code>,
-as shown below renamed below (the code is the exact same
-<code>identity_lccps</code> in Listing <a href="#org48a8ea5">1</a>).
+The general pattern in <code>std::execution</code> goes under the name of <code>just</code>.
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 2: </span>Lifting with <code>just</code></label><pre class="src src-C++" id="org29f221e"><span class="org-keyword">auto</span> <span class="org-function-name">just</span>(<span class="org-keyword">auto</span> <span class="org-variable-name">value</span>) {
+<label class="org-src-name"><span class="listing-number">Listing 2: </span>Lifting with <code>just</code></label><pre class="src src-C++" id="org948c978"><span class="org-keyword">auto</span> <span class="org-function-name">just</span>(<span class="org-keyword">auto</span> <span class="org-variable-name">value</span>) {
   <span class="org-keyword">return</span> [=](<span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) {
     <span class="org-keyword">return</span> [=]() {
       <span class="org-keyword">return</span> cc(value);
@@ -137,23 +138,23 @@ as shown below renamed below (the code is the exact same
 </div>
 
 <p>
-A distinctive property of <code>just</code> is that when applied to <code>value</code> it
-produces a <a href="file:///home/runner/u/juarez-gonza.github.io/content/exploring-c++-std-execution-2/main.html">disconnected LCCPS function</a>, but its argument itself is
-<i>not</i> a disconnected LCCPS function.  This separates <code>just</code> from the
-rest of the compositional patterns that we will study in this post.
-In general though, there are more compositional patterns with this
-property and they are called <b>disconnected LCCPS factories</b>.
+A distinctive property of <code>just</code> is that its application produces a
+<a href="file:///home/runner/u/juarez-gonza.github.io/content/exploring-c++-std-execution-2/main.html">disconnected LCCPS function</a>, but its argument is <i>not</i> a disconnected
+LCCPS function.  This separates <code>just</code> from the rest of the
+compositional patterns that we will study in this post.  The
+compositional patterns that are not parameterized over disconnected
+LCCPS functions are called <b>disconnected LCCPS factories</b>.
 </p>
 </div>
 </div>
-<div id="outline-container-orgb05b261" class="outline-3">
-<h3 id="orgb05b261">Compositional pattern 2: Sequencing</h3>
-<div class="outline-text-3" id="text-orgb05b261">
+<div id="outline-container-org75a7c45" class="outline-3">
+<h3 id="org75a7c45">Compositional pattern 2: Sequencing</h3>
+<div class="outline-text-3" id="text-org75a7c45">
 <p>
 A basic compositional pattern between computations is using the
 outputs of one computation as the inputs of the next computation.
-This is what is usually referred to as functional composition of
-functions <code>f(x)</code> and <code>g(x)</code> as <code>g(f(x))</code>.
+This is what is usually referred to as functional composition
+<code>g(f(x))</code> of functions <code>f(x)</code> and <code>g(x)</code> .
 </p>
 
 
@@ -170,8 +171,8 @@ a bell).  This can be answered following some structured reasoning:
 <ul class="org-ul">
 <li>We want to forward the output of <code>f</code> to <code>g</code>.  Without modifying <code>f</code>
 or <code>g</code> source code, in CPS this can only be done via callbacks.  So
-<code>f</code> cannot be a connected LCCPS function (thunks do not accept
-callback arguments).</li>
+<code>f</code> cannot be a connected LCCPS function, because that would make it
+a thunk, and thunks do not accept callback arguments.</li>
 
 <li>If <code>f</code> was a plain LCCPS function, then we would need to pass <code>f</code>'s
 redex arguments into the compositional pattern just to be forwarded
@@ -181,16 +182,16 @@ the compositional pattern.</li>
 
 <p>
 The only viable option thus is for <code>f</code> to be a disconnected LCCPS
-function.  The reasoning to discover <code>g</code>'s shape is much simpler.
-Since we want <code>g</code> to depend on <code>f</code>'s result, it must be a LCCPS
-function &#x2013; it is the only allowed way to draw such a data dependency
-because the alternatives only accept empty or callback-only argument
-lists.  The resulting compositional pattern is called <code>let_value</code> and
-its implementation can be seen in Listing <a href="#orga01b4dc">3</a>.
+function.  <code>g</code>'s shape is much simpler to reason about.  Since we want
+<code>g</code> to depend on <code>f</code>'s result, it must be a LCCPS function &#x2013; it is
+the only allowed way to draw such a data dependency, the
+alternatives only accept empty or callback-only argument lists.  The
+resulting compositional pattern is called <code>let_value</code> and its
+implementation is shown in Listing <a href="#org1be1020">3</a>.
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 3: </span>Sequencing with <code>let_value</code></label><pre class="src src-C++" id="orga01b4dc"><span class="org-keyword">auto</span> <span class="org-function-name">let_value</span>(<span class="org-keyword">auto</span> <span class="org-variable-name">f_disconnected_lccps</span>, <span class="org-keyword">auto</span> <span class="org-variable-name">g_lccps</span>) {
+<label class="org-src-name"><span class="listing-number">Listing 3: </span>Sequencing with <code>let_value</code></label><pre class="src src-C++" id="org1be1020"><span class="org-keyword">auto</span> <span class="org-function-name">let_value</span>(<span class="org-keyword">auto</span> <span class="org-variable-name">f_disconnected_lccps</span>, <span class="org-keyword">auto</span> <span class="org-variable-name">g_lccps</span>) {
   <span class="org-keyword">return</span> [=](<span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) {
     <span class="org-keyword">return</span> [=]() {
       <span class="org-keyword">auto</span> <span class="org-variable-name">f_connected_lccps</span> = f_disconnected_lccps([=](<span class="org-keyword">auto</span> <span class="org-variable-name">f_ret</span>) {
@@ -207,7 +208,7 @@ its implementation can be seen in Listing <a href="#orga01b4dc">3</a>.
 
 
 <p>
-<code>let_value</code> in a LCCPS function that:
+<code>let_value</code> is a LCCPS function that:
 </p>
 
 <ol class="org-ol">
@@ -221,26 +222,27 @@ forward the result of <code>g</code> to whatever gets composed with
 
 
 <p>
-Algorithms like <code>let_value</code> whose input parameter list holds at least
-one disconnected LCCPS are called <b>disconnected LCCPS adaptors</b>.
-Their analogous in <code>std::execution</code> comprise the library's API surface
-(more on these analogies in the <a href="file:///home/runner/u/juarez-gonza.github.io/content/exploring-c++-std-execution-4/main.html">next post</a>).
+LCCPS functions like <code>let_value</code> whose input parameter list holds at
+least one disconnected LCCPS (<code>f</code>) are called <b>disconnected LCCPS
+adaptors</b>.  Their analogous in <code>std::execution</code> comprise most of the
+library's API surface (more on these analogies in the <a href="file:///home/runner/u/juarez-gonza.github.io/content/exploring-c++-std-execution-4/main.html">next post</a>).
 </p>
 </div>
 </div>
-<div id="outline-container-orgdf92842" class="outline-3">
-<h3 id="orgdf92842">Compositional pattern 3: Mapping</h3>
-<div class="outline-text-3" id="text-orgdf92842">
+<div id="outline-container-org7dec266" class="outline-3">
+<h3 id="org7dec266">Compositional pattern 3: Mapping</h3>
+<div class="outline-text-3" id="text-org7dec266">
 <p>
-The last adaptor we will study is a sort of lifting from direct style
-to LCCPS, like <code>just</code>, but for mapping functions instead of data (that
-is, functions suitable for <code>std::transform</code>).  Its purpose is
-transforming the output of a preceding computation and forwarding the
-transformed result to the next computation (see Listing <a href="#orgf76f225">4</a>).
+The next compositional pattern we will study is a sort of lifting from
+direct style to LCCPS, like <code>just</code>, but for mapping functions instead
+of data (that is, functions suitable for <code>std::transform</code>).  Its
+purpose is transforming the output of a preceding computation and
+forwarding the transformed result to the next computation (see Listing
+<a href="#orgc9b3531">4</a>).
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 4: </span>Mapping with <code>then</code></label><pre class="src src-C++" id="orgf76f225"><span class="org-keyword">auto</span> <span class="org-function-name">then</span>(<span class="org-keyword">auto</span> <span class="org-variable-name">f_disconnected_lccps</span>, <span class="org-keyword">auto</span> <span class="org-variable-name">map</span>) {
+<label class="org-src-name"><span class="listing-number">Listing 4: </span>Mapping with <code>then</code></label><pre class="src src-C++" id="orgc9b3531"><span class="org-keyword">auto</span> <span class="org-function-name">then</span>(<span class="org-keyword">auto</span> <span class="org-variable-name">f_disconnected_lccps</span>, <span class="org-keyword">auto</span> <span class="org-variable-name">map</span>) {
   <span class="org-keyword">return</span> [=](<span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) {
     <span class="org-keyword">return</span> [=]() {
       <span class="org-keyword">return</span> f_disconnected_lccps([](<span class="org-keyword">auto</span> <span class="org-variable-name">x</span>) {
@@ -251,21 +253,25 @@ transformed result to the next computation (see Listing <a href="#orgf76f225">4<
 }
 </pre>
 </div>
+
+<p>
+<code>then</code> is another example of a disconnected LCCPS adaptor.
+</p>
 </div>
 </div>
-<div id="outline-container-orgb42d629" class="outline-3">
-<h3 id="orgb42d629">Refactoring the <code>hypotenuse</code> example with compositional patterns</h3>
-<div class="outline-text-3" id="text-orgb42d629">
+<div id="outline-container-org69a8868" class="outline-3">
+<h3 id="org69a8868">Refactoring the <code>hypotenuse</code> example with compositional patterns</h3>
+<div class="outline-text-3" id="text-org69a8868">
 <p>
 In <a href="file:///home/runner/u/juarez-gonza.github.io/content/exploring-c++-std-execution-2/main.html">the previous post</a> we ended up with something that was functionally
 satisfactory in terms of the simplified <code>std::execution</code> semantics,
-but the quality of the result was hardly maintainable (for readability
-purposes this code is shown in Listing
-<a href="#org5a3ef5c">5</a>).
+but the quality of the resulting code was hardly acceptable (for
+readability purposes this code is shown in Listing
+<a href="#orgcf4622e">5</a>).
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 5: </span>Hypotenuse function written in LCCPS</label><pre class="src src-C++" id="org5a3ef5c"><span class="org-keyword">auto</span> <span class="org-function-name">sq</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>) { <span class="org-keyword">return</span> [=](<span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> [=]() { <span class="org-keyword">return</span> cc(x * x); }; }; }
+<label class="org-src-name"><span class="listing-number">Listing 5: </span>Hypotenuse function written in LCCPS</label><pre class="src src-C++" id="orgcf4622e"><span class="org-keyword">auto</span> <span class="org-function-name">sq</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>) { <span class="org-keyword">return</span> [=](<span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> [=]() { <span class="org-keyword">return</span> cc(x * x); }; }; }
 <span class="org-keyword">auto</span> <span class="org-function-name">add</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-type">double</span> <span class="org-variable-name">y</span>) { <span class="org-keyword">return</span> [=](<span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> [=]() { <span class="org-keyword">return</span> cc(x + y); }; }; }
 <span class="org-keyword">auto</span> <span class="org-function-name">sqr</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>) { <span class="org-keyword">return</span> [=](<span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> [=]() { <span class="org-keyword">return</span> cc(sqrt(x)); }; }; }
 <span class="org-keyword">auto</span> <span class="org-function-name">hypotenuse</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-type">double</span> <span class="org-variable-name">y</span>) {
@@ -288,11 +294,11 @@ purposes this code is shown in Listing
 <p>
 After applying the compositional patterns studied throughout the
 previous sections, the resulting code is that of Listing
-<a href="#org4aeaae6">6</a>.
+<a href="#orga485a86">6</a>.
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 6: </span>Hypotenuse function written with CPS compositional patterns</label><pre class="src src-C++" id="org4aeaae6"><span class="org-comment-delimiter">// </span><span class="org-comment">mul_, add_, sqrt_ are the usual arithmetic operations.
+<label class="org-src-name"><span class="listing-number">Listing 6: </span>Hypotenuse function written with CPS compositional patterns</label><pre class="src src-C++" id="orga485a86"><span class="org-comment-delimiter">// </span><span class="org-comment">mul_, add_, sqrt_ are the usual arithmetic operations.
 </span><span class="org-comment-delimiter">// </span><span class="org-comment">binary operations taking a pair instead of two args
 </span>
 <span class="org-keyword">auto</span> <span class="org-function-name">sq</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>) { <span class="org-keyword">return</span> then(just(make_pair(x, x)), mul_); }
@@ -313,29 +319,29 @@ previous sections, the resulting code is that of Listing
 <p>
 There are still some issues such as the nesting of blocks in
 <code>hypotenuse</code>, but there has undoubtedly been some serious improvement
-in the readability and the intention expressed by refactored code.
-Just like using STL algorithms often makes the intent of code clearer
-than the equivalent code using raw loops, code that uses compositional
-patterns makes the intent clearer than the equivalent using raw CPS.
+in the readability and the intentionality expressed in the refactored
+code.  Just like using STL algorithms often makes the intent of code
+clearer than the equivalent code using raw loops, code that uses
+compositional patterns makes the intent clearer than the equivalent
+using raw CPS.
 </p>
 </div>
 </div>
-<div id="outline-container-org0ef5ce6" class="outline-3">
-<h3 id="org0ef5ce6">What about main? Revisited</h3>
-<div class="outline-text-3" id="text-org0ef5ce6">
+<div id="outline-container-orgd4f6cf5" class="outline-3">
+<h3 id="orgd4f6cf5">What about main? Revisited</h3>
+<div class="outline-text-3" id="text-orgd4f6cf5">
 <p>
 For the sake of completeness, let us deal with <code>main</code>.  We have
 <a href="file:///home/runner/u/juarez-gonza.github.io/content/exploring-c++-std-execution-1/main.html">already discussed</a> <code>main</code> being a bridge between direct style and CPS.
 The compositional pattern that achieves this "bridging" is
 <code>sync_wait</code>.  Its implementation simply triggers the thunk of the
-previous computation after attaching a callback that "leaks" the
-result of the previous computation into the direct style world (see
-Listing <a href="#org40ed556">7</a>).
+previous computation after attaching a callback that "leaks" its
+argument into the direct style world (see Listing <a href="#orgfe27348">7</a>).
 </p>
 
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 7: </span>Back to direct style with <code>sync_wait</code></label><pre class="src src-C++" id="org40ed556"><span class="org-keyword">template</span>&lt;<span class="org-keyword">typename</span> <span class="org-type">Ret</span>&gt;
+<label class="org-src-name"><span class="listing-number">Listing 7: </span>Back to direct style with <code>sync_wait</code></label><pre class="src src-C++" id="orgfe27348"><span class="org-keyword">template</span>&lt;<span class="org-keyword">typename</span> <span class="org-type">Ret</span>&gt;
 <span class="org-type">Ret</span> <span class="org-function-name">sync_wait</span>(<span class="org-keyword">auto</span> <span class="org-variable-name">f_disconnected</span>) {
   <span class="org-constant">std</span>::<span class="org-type">optional</span>&lt;<span class="org-type">Ret</span>&gt; <span class="org-variable-name">value</span>;
   <span class="org-keyword">auto</span> <span class="org-variable-name">thunk</span> = f_disconnected([&amp;](<span class="org-type">Ret</span> <span class="org-variable-name">x</span>) { value.emplace(x); });
@@ -351,12 +357,12 @@ Listing <a href="#org40ed556">7</a>).
 Its usage is indistinguishable from a regular direct style function
 call, with the particularity that the type of the result of the
 computation must be known ahead of time because at this point there is
-no way for it to deduce it automatically.
+no way for our code to deduce it automatically.
 </p>
 
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 8: </span><code>main</code> with <code>sync_wait</code></label><pre class="src src-C++" id="org8da8f13"><span class="org-type">void</span> <span class="org-function-name">main</span>() {
+<label class="org-src-name"><span class="listing-number">Listing 8: </span><code>main</code> with <code>sync_wait</code></label><pre class="src src-C++" id="orgf862fbe"><span class="org-type">void</span> <span class="org-function-name">main</span>() {
   <span class="org-keyword">auto</span> <span class="org-variable-name">result</span> = sync_wait&lt;<span class="org-type">double</span>&gt;(hypotenuse(2.0, 3.0));
   <span class="org-constant">std</span>::println(<span class="org-string">"{}"</span>, result);
 }
@@ -371,9 +377,9 @@ LCCPS function are referred to as <b>disconnected LCCPS consumers</b>.
 </p>
 </div>
 </div>
-<div id="outline-container-org5c22080" class="outline-3">
-<h3 id="org5c22080">Computational basis for computation</h3>
-<div class="outline-text-3" id="text-org5c22080">
+<div id="outline-container-org282fe32" class="outline-3">
+<h3 id="org282fe32">Computational basis for computation</h3>
+<div class="outline-text-3" id="text-org282fe32">
 <p>
 The compositional patterns developed so far: <code>just</code>, <code>let_value</code>,
 <code>then</code>, and <code>sync_wait</code> are almost enough to express all the ways in
@@ -408,19 +414,249 @@ of <code>std::execution</code> as an attempt to provide an efficient
 computational basis for computations.  In the search for efficiency,
 minimality is lost.
 </p>
-</div>
-</div>
-</div>
-<div id="outline-container-org27cf06a" class="outline-2">
-<h2 id="org27cf06a">Next steps</h2>
-<div class="outline-text-2" id="text-org27cf06a">
+
+
 <p>
 At this point we already have a solid basis for <code>std::execution</code>
 control flow mechanism and algorithms.  What is missing from our
 simplified <code>std::execution</code> is <code>std::execution</code>'s senders and
-receivers vocabulary.  The <a href="file:///home/runner/u/juarez-gonza.github.io/content/exploring-c++-std-execution-4/main.html">next post</a> translates the terminology (and
-code) we have been using so far to that of senders and receivers.
+receivers vocabulary.
 </p>
+</div>
+</div>
+</div>
+<div id="outline-container-orgfaf8799" class="outline-2">
+<h2 id="orgfaf8799">Senders &amp; Receivers</h2>
+<div class="outline-text-2" id="text-orgfaf8799">
+<p>
+The <a href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2024/p2300r10.html">original proposal for <code>std::execution</code></a> defines a <i>sender</i> as an
+object that describes work.  The same paragraph states that a sender
+can be connected to a <i>receiver</i>.  The execution of the described work
+does not usually begin eagerly on connection of a receiver, however.
+Connecting a receiver produces an <i>operation state</i> that does the work
+when its <code>start</code> member function is invoked.  Moreover, a user
+typically does not interact directly with senders, receivers or
+operations states directly, it does so indirectly via <i>sender
+algorithms</i> which describe composition of work.
+</p>
+
+
+<div style="text-align: center;">
+
+<div id="org4a5c1d5" class="figure">
+<p><img src="images/sr.png" alt="sr.png" />
+</p>
+</div>
+
+</div>
+
+
+<p>
+This is an identical copy of the lazy curried CPS diagram from a <a href="file:///home/runner/u/juarez-gonza.github.io/content/exploring-c++-std-execution-2/main.html">the
+previous post</a>, shown below for simplicity.
+</p>
+
+
+<div style="text-align: center;">
+
+<div id="orgefea49a" class="figure">
+<p><img src="images/lazy-curried-cps.png" alt="lazy-curried-cps.png" />
+</p>
+</div>
+
+</div>
+
+<p>
+From these diagrams we can draw the following analogies:
+</p>
+
+<ul class="org-ul">
+<li>Callbacks are analogous to receivers.
+<ul class="org-ul">
+<li>Invoking <code>operator()</code> / <code>set_value</code> on them propagates results
+through the execution.</li>
+</ul></li>
+<li>Thunks are analogous to operation states.
+<ul class="org-ul">
+<li>They ensure redex data's lifetime until completion.</li>
+<li>Once called / <code>start</code>-ed the redex is executed.</li>
+</ul></li>
+<li>Lazy curried CPS functions are analogous to senders.
+<ul class="org-ul">
+<li>They enclose computation, but do not execute it (lazy).</li>
+<li>They are <code>connect</code>-ed to a callback / receiver.</li>
+</ul></li>
+<li>Compositional patterns are analogous to sender algorithms.
+<ul class="org-ul">
+<li>They are parameterized by lazy curried CPS functions / senders and
+return lazy curried CPS functions / senders.</li>
+<li>They describe the way in which computations are composed.</li>
+</ul></li>
+</ul>
+
+
+<p>
+Therefore lazy curried CPS functions and the compositional patterns
+developed throughout the prior sections of this post already conform a
+simplified <code>std::execution</code> model.  Rewriting these compositional
+patterns in terms of senders, receivers, and operation states instead
+of LCCPS functions, callbacks, and thunks is rather mechanical using
+the analogies explained above &#x2013; see the <a href="#orge787d20">appendix</a> of this post.
+</p>
+</div>
+</div>
+<div id="outline-container-org16c8878" class="outline-2">
+<h2 id="org16c8878">Conclusions</h2>
+<div class="outline-text-2" id="text-org16c8878">
+<p>
+Having developed the simplified <code>std::execution</code> model, this post
+marks the end of the first part of this series.  Hopefully these first
+few posts have somewhat clarified how a simplified <code>std::execution</code>
+model can be derived from first principles.  Not all of
+<code>std::execution</code> can be as easily derived from first principles, but
+we will eventually get to that in further posts.
+</p>
+</div>
+</div>
+<div id="outline-container-org4502719" class="outline-2">
+<h2 id="org4502719">Next steps</h2>
+<div class="outline-text-2" id="text-org4502719">
+<p>
+In the next post of this series we will briefly discuss monads and why
+do people often say "senders are just the continuation monad", why
+that is not entirely right, and why it is partially true.
+</p>
+</div>
+</div>
+<div id="outline-container-org1c2881f" class="outline-2">
+<h2 id="org1c2881f">Appendix: Compositional patterns in S&amp;R slang</h2>
+<div class="outline-text-2" id="text-org1c2881f">
+<p>
+<a id="orge787d20"></a>
+</p>
+
+<div class="org-src-container">
+<label class="org-src-name"><span class="listing-number">Listing 9: </span><code>just</code> sender factory</label><pre class="src src-C++" id="org8b9067e"><span class="org-keyword">template</span>&lt;<span class="org-keyword">typename</span> <span class="org-type">Rcv</span>, <span class="org-keyword">typename</span> <span class="org-type">T</span>&gt;
+<span class="org-keyword">struct</span> <span class="org-constant">just_</span>::<span class="org-type">op</span> {
+  <span class="org-type">Rcv</span> <span class="org-variable-name">next</span>;
+  <span class="org-type">T</span> <span class="org-variable-name">x</span>;
+  <span class="org-type">void</span> <span class="org-function-name">start</span>() { next.set_value(x); }
+};
+
+<span class="org-keyword">template</span>&lt;<span class="org-keyword">typename</span> <span class="org-type">T</span>&gt;
+<span class="org-keyword">struct</span> <span class="org-constant">just_</span>::<span class="org-type">snd</span> {
+    <span class="org-type">T</span> <span class="org-variable-name">x</span>;
+    <span class="org-keyword">template</span>&lt;<span class="org-keyword">typename</span> <span class="org-type">Rcv</span>&gt;
+    <span class="org-type">op</span>&lt;<span class="org-type">Rcv</span>, <span class="org-type">T</span>&gt; <span class="org-function-name">connect</span>(<span class="org-type">Rcv</span> <span class="org-variable-name">next</span>) { <span class="org-keyword">return</span> {next, x}; }
+};
+<span class="org-keyword">static</span> <span class="org-keyword">constexpr</span> <span class="org-keyword">auto</span> <span class="org-variable-name">just</span> = [](<span class="org-keyword">auto</span> <span class="org-variable-name">x</span>) { <span class="org-keyword">return</span> <span class="org-constant">just_</span>::snd(x); };
+</pre>
+</div>
+
+<div class="org-src-container">
+<label class="org-src-name"><span class="listing-number">Listing 10: </span><code>then</code> sender adaptor</label><pre class="src src-C++" id="orgb3287ff"><span class="org-keyword">template</span>&lt;<span class="org-keyword">typename</span> <span class="org-type">Op</span>&gt;
+<span class="org-keyword">struct</span> <span class="org-constant">then_</span>::<span class="org-type">rcv</span> {
+  <span class="org-type">Op</span>* <span class="org-variable-name">op</span>;
+  <span class="org-type">void</span> <span class="org-function-name">set_value</span>(<span class="org-keyword">auto</span> <span class="org-variable-name">x</span>) { <span class="org-keyword">return</span> op-&gt;complete(x); }
+};
+
+<span class="org-keyword">template</span>&lt;<span class="org-keyword">typename</span> <span class="org-type">Rcv</span>, <span class="org-keyword">typename</span> <span class="org-type">Prev</span>, <span class="org-keyword">typename</span> <span class="org-type">F</span>&gt;
+<span class="org-type">void</span> <span class="org-constant">then_</span>::<span class="org-constant">op</span>::<span class="org-function-name">complete</span>(<span class="org-keyword">auto</span> <span class="org-variable-name">x</span>) {
+  next.set_value(f(x));
+};
+
+<span class="org-keyword">template</span>&lt;<span class="org-keyword">typename</span> <span class="org-type">Rcv</span>, <span class="org-keyword">typename</span> <span class="org-type">Prev</span>, <span class="org-keyword">typename</span> <span class="org-type">F</span>&gt;
+<span class="org-keyword">struct</span> <span class="org-constant">then_</span>::<span class="org-type">op</span> {
+  <span class="org-type">Rcv</span> <span class="org-variable-name">next</span>;
+  <span class="org-type">Prev</span> <span class="org-variable-name">prev</span>;
+  <span class="org-type">F</span> <span class="org-variable-name">f</span>;
+
+  <span class="org-type">void</span> <span class="org-function-name">start</span>() {
+    <span class="org-keyword">auto</span> <span class="org-variable-name">op</span> = prev.connect(<span class="org-type">rcv</span>&lt;op&gt;{<span class="org-keyword">this</span>});
+    op.start();
+  }
+
+  <span class="org-type">void</span> <span class="org-function-name">complete</span>(<span class="org-keyword">auto</span> <span class="org-variable-name">x</span>);
+};  
+
+<span class="org-keyword">template</span>&lt;<span class="org-keyword">typename</span> <span class="org-type">Prev</span>, <span class="org-keyword">typename</span> <span class="org-type">F</span>&gt;
+<span class="org-keyword">struct</span> <span class="org-constant">then_</span>::<span class="org-type">snd</span> {
+    <span class="org-type">Prev</span> <span class="org-variable-name">prev</span>;
+    <span class="org-type">F</span> <span class="org-variable-name">f</span>;
+    <span class="org-keyword">template</span>&lt;<span class="org-keyword">typename</span> <span class="org-type">Rcv</span>&gt;
+    <span class="org-type">op</span>&lt;<span class="org-type">Rcv</span>, <span class="org-type">Prev</span>, <span class="org-type">F</span>&gt; <span class="org-function-name">connect</span>(<span class="org-type">Rcv</span> <span class="org-variable-name">next</span>) { <span class="org-keyword">return</span> {next, prev, f}; }
+};
+
+<span class="org-keyword">static</span> <span class="org-keyword">constexpr</span> <span class="org-keyword">auto</span> <span class="org-variable-name">then</span> = [](<span class="org-keyword">auto</span> <span class="org-variable-name">prev</span>, <span class="org-keyword">auto</span> <span class="org-variable-name">f</span>) {
+  <span class="org-keyword">return</span> <span class="org-constant">then_</span>::snd(prev, f);
+};
+</pre>
+</div>
+
+
+
+<div class="org-src-container">
+<label class="org-src-name"><span class="listing-number">Listing 11: </span><code>let_value</code> sender adaptor</label><pre class="src src-C++" id="orga2c27db"><span class="org-keyword">namespace</span> <span class="org-constant">let_value_</span> {
+  <span class="org-keyword">template</span>&lt;<span class="org-keyword">typename</span> <span class="org-type">Op</span>&gt;
+  <span class="org-keyword">struct</span> <span class="org-type">intermediate_rcv</span> {
+    <span class="org-type">Op</span>* <span class="org-variable-name">op</span>;
+    <span class="org-type">void</span> <span class="org-function-name">set_value</span>(<span class="org-keyword">auto</span> <span class="org-variable-name">x</span>) { <span class="org-keyword">return</span> op-&gt;complete_intermediate(x); }
+  };
+
+  <span class="org-keyword">template</span>&lt;<span class="org-keyword">typename</span> <span class="org-type">Rcv</span>, <span class="org-keyword">typename</span> <span class="org-type">Prev</span>, <span class="org-keyword">typename</span> <span class="org-type">MakeSnd</span>&gt;
+  <span class="org-keyword">struct</span> <span class="org-type">op</span> {
+    <span class="org-type">Rcv</span> <span class="org-variable-name">next</span>;
+    <span class="org-type">Prev</span> <span class="org-variable-name">prev</span>;
+    <span class="org-type">MakeSnd</span> <span class="org-variable-name">make_snd</span>;
+
+    <span class="org-type">void</span> <span class="org-function-name">start</span>() {
+      <span class="org-keyword">auto</span> <span class="org-variable-name">op1</span> = prev.connect(<span class="org-type">intermediate_rcv</span>&lt;<span class="org-type">op</span>&gt;{<span class="org-keyword">this</span>});
+      op1.start();
+    }
+
+    <span class="org-type">void</span> <span class="org-function-name">complete_intermediate</span>(<span class="org-keyword">auto</span> <span class="org-variable-name">x</span>) {
+      <span class="org-keyword">auto</span> <span class="org-variable-name">op2</span> = make_snd(x).connect(next);
+      op2.start();
+    }
+  };
+
+  <span class="org-keyword">template</span>&lt;<span class="org-keyword">typename</span> <span class="org-type">Prev</span>, <span class="org-keyword">typename</span> <span class="org-type">MakeSnd</span>&gt;
+  <span class="org-keyword">struct</span> <span class="org-type">snd</span> {
+    <span class="org-type">Prev</span> <span class="org-variable-name">prev</span>;
+    <span class="org-type">MakeSnd</span> <span class="org-variable-name">make_snd</span>;
+
+    <span class="org-keyword">template</span>&lt;<span class="org-keyword">typename</span> <span class="org-type">Rcv</span>&gt;
+    <span class="org-type">op</span>&lt;<span class="org-type">Rcv</span>, <span class="org-type">Prev</span>, <span class="org-type">MakeSnd</span>&gt; <span class="org-function-name">connect</span>(<span class="org-type">Rcv</span> <span class="org-variable-name">next</span>) { <span class="org-keyword">return</span> {next, prev, make_snd}; }
+  };
+} <span class="org-comment-delimiter">// </span><span class="org-comment">namespace let_value_
+</span>
+<span class="org-keyword">static</span> <span class="org-keyword">constexpr</span> <span class="org-keyword">auto</span> <span class="org-variable-name">let_value</span> = [](<span class="org-keyword">auto</span> <span class="org-variable-name">prev</span>, <span class="org-keyword">auto</span> <span class="org-variable-name">make_snd</span>) {
+  <span class="org-keyword">return</span> <span class="org-constant">let_value_</span>::snd(prev, make_snd);
+};
+</pre>
+</div>
+
+
+
+<div class="org-src-container">
+<label class="org-src-name"><span class="listing-number">Listing 12: </span><code>sync_wait</code> sender consumer</label><pre class="src src-C++" id="org951079f"><span class="org-keyword">namespace</span> <span class="org-constant">sync_wait_</span> {
+  <span class="org-keyword">template</span>&lt;<span class="org-keyword">typename</span> <span class="org-type">Ret</span>&gt;
+  <span class="org-keyword">struct</span> <span class="org-type">rcv</span> {
+    <span class="org-constant">std</span>::<span class="org-type">optional</span>&lt;<span class="org-type">Ret</span>&gt;* <span class="org-variable-name">sink</span>;
+    <span class="org-type">void</span> <span class="org-function-name">set_value</span>(<span class="org-type">Ret</span> <span class="org-variable-name">x</span>) { sink-&gt;emplace(x); }
+  };
+} <span class="org-comment-delimiter">// </span><span class="org-comment">namespace sync_wait_
+</span>
+<span class="org-keyword">template</span>&lt;<span class="org-keyword">typename</span> <span class="org-type">Ret</span>&gt;
+<span class="org-type">Ret</span> <span class="org-function-name">sync_wait</span>(<span class="org-keyword">auto</span> <span class="org-variable-name">prev</span>) {
+  <span class="org-constant">std</span>::<span class="org-type">optional</span>&lt;<span class="org-type">Ret</span>&gt; <span class="org-variable-name">value</span>;
+  <span class="org-keyword">auto</span> <span class="org-variable-name">op</span> = prev.connect(<span class="org-constant">sync_wait_</span>::<span class="org-type">rcv</span>&lt;<span class="org-type">Ret</span>&gt;{&amp;ret});
+  op.start();
+  assert(value.has_value() <span class="org-keyword">and</span> <span class="org-string">"Completion did not populate return value"</span>);
+  <span class="org-keyword">return</span> *value;
+};
+</pre>
+</div>
 </div>
 </div>
 <div id="footnotes">

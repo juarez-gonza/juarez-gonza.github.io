@@ -21,61 +21,65 @@
 <h2>Table of Contents</h2>
 <div id="text-table-of-contents" role="doc-toc">
 <ul>
-<li><a href="#org273c61f">Continuation Passing Style</a>
+<li><a href="#org5d9fa9e">Continuation Passing Style</a>
 <ul>
-<li><a href="#orge941002">What about <code>main</code>?</a></li>
+<li><a href="#orgcaadc71">What about <code>main</code>?</a></li>
 </ul>
 </li>
-<li><a href="#org409278f">Next steps</a></li>
-<li><a href="#orgb4e9977">Recommended material</a></li>
+<li><a href="#org0bd13fd">Next steps</a></li>
+<li><a href="#org2a22cb6">Recommended material</a></li>
 </ul>
 </div>
 </div>
 <p>
 The examples presented in <a href="file:///home/runner/u/juarez-gonza.github.io/content/exploring-c++-std-execution-0/main.html">the first entry of this series</a> were not very
 interesting.  They were useful to discuss the basics of continuations,
-but they did not do anything interesting with them.  In this post we
-will see how to use objects to represent continuations.
+but we did not do anything interesting with the continuations
+themselves.  In this post we study how objects can be used to
+represent continuations.  This is what renders continuations useful
+for most (if not all) of it usages in practice.
 </p>
-<div id="outline-container-org273c61f" class="outline-2">
-<h2 id="org273c61f">Continuation Passing Style</h2>
-<div class="outline-text-2" id="text-org273c61f">
+<div id="outline-container-org5d9fa9e" class="outline-2">
+<h2 id="org5d9fa9e">Continuation Passing Style</h2>
+<div class="outline-text-2" id="text-org5d9fa9e">
 <p>
-C++ has no language construct that allows us to treat continuations
-directly as an object in the language (some languages do have such a
-construct, see <a href="https://scholarworks.iu.edu/dspace/items/52d1b603-67cd-4ba8-afbb-645cfdaa4f74/full">call/cc in Scheme</a>).  What we do have in C++ are
-function objects.  Being objects, they can be constructed, destructed,
-used as function arguments, stored in data structures, etc.
+C++ has no language construct that allows dealing with continuations
+as <a href="https://defines.vercel.app/define/first-class-continuation.html">first class objects</a> of the the language<sup><a id="fnr.coroutines" class="footref" href="#fn.coroutines" role="doc-backlink">1</a></sup> (some languages
+do have such a construct, see <a href="https://scholarworks.iu.edu/dspace/items/52d1b603-67cd-4ba8-afbb-645cfdaa4f74/full">call/cc in Scheme</a>).  What C++ does have
+are function objects.  Being objects, function objects can be
+constructed, destructed, used as function arguments, stored in data
+structures, etc.
 </p>
 
 
 <p>
-The core idea of this post is to leverage function objects as
-representations of continuations.  This results in what is known as
-<b>Continuation Passing Style</b> (CPS).  The program transformation that
-turns code in <i>direct-style</i> (the usual code, without continuations as
-objects) into CPS is the <b>CPS transform</b>, which roughly corresponds to
-the following algorithm:
+The core idea of this post is that of leveraging function objects to
+obtain a first class object representation of continuations.  This
+results in what is known as <b>Continuation Passing Style</b> (CPS).  The
+program transformation that turns code in <i>direct-style</i> (the usual
+code, without continuations as objects) into CPS is the <b>CPS
+transform</b>, which roughly corresponds to the following algorithm:
 </p>
+
 
 <ol class="org-ol">
 <li>Choose some expression <code>expr</code> in the program and consider an
 execution state where <code>expr</code> is the redex.</li>
-<li><a id="org33ae35a"></a>From <code>expr</code>, write a <b>CPS function</b> (see
-Listing <a href="#org3860fba">1</a>).  This is a function that:
+<li><a id="org3824bec"></a>From <code>expr</code>, write a <b>CPS function</b> (see
+Listing <a href="#orge69da89">1</a>).  This is a function that:
 <ol class="org-ol">
-<li>Parameterizes<sup><a id="fnr.parameterize" class="footref" href="#fn.parameterize" role="doc-backlink">1</a></sup> the data on which <code>expr</code> depends,
+<li>Parameterizes<sup><a id="fnr.parameterize" class="footref" href="#fn.parameterize" role="doc-backlink">2</a></sup> the data on which <code>expr</code> depends,
 referred to as <b>redex data</b>.</li>
 <li>Takes one extra invocable parameter per continuation associated
 to <code>expr</code> in the original code. These invocables are referred to
 as <b>callbacks</b>.</li>
-<li>Returns the result of applying <i>only one</i> of the callbacks to
-the result of the evaluation <code>expr</code>.</li>
+<li>Returns the application of <i>only one</i> of the callbacks to the
+result of the evaluation of <code>expr</code>.</li>
 </ol></li>
 </ol>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 1: </span>Direct style to Continuation Passing Style: Callee</label><pre class="src src-C++" id="org3860fba"><span class="org-comment-delimiter">// </span><span class="org-comment">Original code: Direct Style
+<label class="org-src-name"><span class="listing-number">Listing 1: </span>Direct style to Continuation Passing Style: Callee</label><pre class="src src-C++" id="orge69da89"><span class="org-comment-delimiter">// </span><span class="org-comment">Original code: Direct Style
 </span><span class="org-type">double</span> <span class="org-function-name">sq</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>) { <span class="org-keyword">return</span> x * x; }
 
 <span class="org-comment-delimiter">// </span><span class="org-comment">After step 3: Continuation Passing Style
@@ -86,18 +90,18 @@ the result of the evaluation <code>expr</code>.</li>
 
 <ol class="org-ol">
 <li value="3">Apply the CPS function to the data of <code>expr</code> that was
-parameterized by the CPS function, and to one lambda per callback
+parameterized by the CPS function and to one lambda per callback
 parameter of the CPS function. Each lambda is associated to one of
 the continuations in the original code.  If the associated
 continuation is empty, then the body of the lambda just returns its
 argument (i.e. it is the identity function).  Otherwise, the body
 of the lambda corresponds to the steps of the associated
-continuation (see Listing <a href="#orgf183fe6">2</a>).</li>
+continuation (see Listing <a href="#org5f17efd">2</a>).</li>
 </ol>
 
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 2: </span>Direct style to Continuation Passing Style: Caller</label><pre class="src src-C++" id="orgf183fe6"><span class="org-comment-delimiter">// </span><span class="org-comment">Original code: Direct Style
+<label class="org-src-name"><span class="listing-number">Listing 2: </span>Direct style to Continuation Passing Style: Caller</label><pre class="src src-C++" id="org5f17efd"><span class="org-comment-delimiter">// </span><span class="org-comment">Original code: Direct Style
 </span><span class="org-keyword">auto</span> <span class="org-variable-name">sqx</span> = sq(x);
 <span class="org-keyword">return</span> foo(sqx);
 
@@ -108,18 +112,18 @@ continuation (see Listing <a href="#orgf183fe6">2</a>).</li>
 
 
 <ol class="org-ol">
-<li value="4"><a id="org74a7d54"></a> For each non-identity lambda created
+<li value="4"><a id="orgc86895e"></a> For each non-identity lambda created
 in step 4, repeat from step 2 using as <code>expr</code> the first statement
 of the lambda.</li>
 </ol>
 
 <p>
-To illustrate the iterative nature of the CPS transform (<a href="#org74a7d54">step 4</a>),
+To illustrate the iterative nature of the CPS transform (<a href="#orgc86895e">step 4</a>),
 consider the following example:
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 3: </span>Hypotenuse function written in direct style</label><pre class="src src-C++" id="org2bb736a"><span class="org-type">double</span> <span class="org-function-name">sq</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>) { <span class="org-keyword">return</span> x * x; }
+<label class="org-src-name"><span class="listing-number">Listing 3: </span>Hypotenuse function written in direct style</label><pre class="src src-C++" id="orgd9a9d0c"><span class="org-type">double</span> <span class="org-function-name">sq</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>) { <span class="org-keyword">return</span> x * x; }
 <span class="org-type">double</span> <span class="org-function-name">add</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-type">double</span> <span class="org-variable-name">y</span>) { <span class="org-keyword">return</span> x + y; }
 <span class="org-type">double</span> <span class="org-function-name">sqr</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>) { <span class="org-keyword">return</span> sqrt(x); }
 <span class="org-type">double</span> <span class="org-function-name">hypotenuse</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-type">double</span> <span class="org-variable-name">y</span>) {
@@ -136,7 +140,7 @@ A few iterations of the CPS transform yield
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 4: </span>Hypotenuse function written in CPS</label><pre class="src src-C++" id="org5e3516a"><span class="org-type">double</span> <span class="org-function-name">sq</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> cc(x * x); }
+<label class="org-src-name"><span class="listing-number">Listing 4: </span>Hypotenuse function written in CPS</label><pre class="src src-C++" id="orgfa9ebb2"><span class="org-type">double</span> <span class="org-function-name">sq</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> cc(x * x); }
 <span class="org-type">double</span> <span class="org-function-name">add</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-type">double</span> <span class="org-variable-name">y</span>, <span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> cc(x + y); }
 <span class="org-type">double</span> <span class="org-function-name">sqr</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) { <span class="org-keyword">return</span> cc(sqrt(x)); }
 <span class="org-type">double</span> <span class="org-function-name">hypotenuse</span>(<span class="org-type">double</span> <span class="org-variable-name">x</span>, <span class="org-type">double</span> <span class="org-variable-name">y</span>, <span class="org-keyword">auto</span> <span class="org-variable-name">cc</span>) {
@@ -169,16 +173,16 @@ of the redex is signaled (somehow) and the result is gathered
 result of the redex.
 </p>
 </div>
-<div id="outline-container-orge941002" class="outline-3">
-<h3 id="orge941002">What about <code>main</code>?</h3>
-<div class="outline-text-3" id="text-orge941002">
+<div id="outline-container-orgcaadc71" class="outline-3">
+<h3 id="orgcaadc71">What about <code>main</code>?</h3>
+<div class="outline-text-3" id="text-orgcaadc71">
 <p>
-<a id="orgacb7970"></a>
+<a id="org717cbd0"></a>
 </p>
 
 <p>
 In the ideal CPS world, everything in a program that is written in CPS
-takes these callback arguments.  In practice this is rarely the case,
+takes these callback arguments.  In practice this is rarely the case
 because most of us have to deal with <code>main</code> being the entrypoint of
 our programs.  The signature of <code>main</code> cannot be modified, so <code>main</code>
 being the entrypoint is at odds with our ideal CPS world.
@@ -191,7 +195,7 @@ and the direct style world.
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 5: </span>Bridging CPS and direct style in <code>main</code></label><pre class="src src-C++" id="org4b9899b"><span class="org-type">void</span> <span class="org-function-name">main</span>() {
+<label class="org-src-name"><span class="listing-number">Listing 5: </span>Bridging CPS and direct style in <code>main</code></label><pre class="src src-C++" id="org631851e"><span class="org-type">void</span> <span class="org-function-name">main</span>() {
   <span class="org-constant">std</span>::<span class="org-type">optional</span>&lt;<span class="org-type">double</span>&gt; <span class="org-variable-name">result</span>;
   hypotenuse(2.0, 3.0, [&amp;](<span class="org-type">double</span> <span class="org-variable-name">res</span>) { result = res; });
   <span class="org-constant">std</span>::println(<span class="org-string">"{}"</span>, *result);
@@ -206,25 +210,21 @@ should be used to this feeling.
 </div>
 </div>
 </div>
-<div id="outline-container-org409278f" class="outline-2">
-<h2 id="org409278f">Next steps</h2>
-<div class="outline-text-2" id="text-org409278f">
+<div id="outline-container-org0bd13fd" class="outline-2">
+<h2 id="org0bd13fd">Next steps</h2>
+<div class="outline-text-2" id="text-org0bd13fd">
 <p>
-In this post we have given a supreficial understanding of the
-structure of Continuation Passing Style and how it allows us to
-represent continuations as objects of the language (see <a href="#orgebe10b3">Recommended
-material</a> for more in depth discussions of CPS).  Throughout the next
-couple of posts we will apply two more program transformations, each
-providing the features that will ultimately lead us to a simplified
-<code>std::execution</code> model.
+Throughout the next few posts we will apply some more program
+transformations that ultimately lead to a simplified <code>std::execution</code>
+model.
 </p>
 </div>
 </div>
-<div id="outline-container-orgb4e9977" class="outline-2">
-<h2 id="orgb4e9977">Recommended material</h2>
-<div class="outline-text-2" id="text-orgb4e9977">
+<div id="outline-container-org2a22cb6" class="outline-2">
+<h2 id="org2a22cb6">Recommended material</h2>
+<div class="outline-text-2" id="text-org2a22cb6">
 <p>
-<a id="orgebe10b3"></a>
+<a id="org6bba5c5"></a>
 </p>
 </div>
 </div>
@@ -232,7 +232,11 @@ providing the features that will ultimately lead us to a simplified
 <h2 class="footnotes">Footnotes: </h2>
 <div id="text-footnotes">
 
-<div class="footdef"><sup><a id="fn.parameterize" class="footnum" href="#fnr.parameterize" role="doc-backlink">1</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">
+<div class="footdef"><sup><a id="fn.coroutines" class="footnum" href="#fnr.coroutines" role="doc-backlink">1</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">
+Arguable claim due to C++20 coroutines.
+</p></div></div>
+
+<div class="footdef"><sup><a id="fn.parameterize" class="footnum" href="#fnr.parameterize" role="doc-backlink">2</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">
 It would be more correct to say "abstracting over the
 free variables of <code>expr</code>". Or even "performing a <a href="https://matt.might.net/articles/closure-conversion/">closure conversion</a>",
 but "parameterizing" is more widely used in the C++ ecosystem,
