@@ -182,8 +182,20 @@ to
 #+CAPTION: Measuring cache line access with =RDTSCP= and =LFENCE=
 #+include: ./code/dummy_begin_end.cpp src c++ :lines "43-52"
 
-Both =LFENCE + RDTSC= and =RDTSCP= are usually fine and preferred over
-abusing =CPUID= for serialization.  The rationale behind this
+There is one more serializing instruction: =CPUID=.  It can be used in
+the places where =LFENCE= is used in [[listing:initial-rdtsc-lfence-measurement][Listing 3]].  =CPUID= is actually
+the oldest of the serialization instructions discussed so far,
+introduced for the first time in 1993 with the launch of Pentium and
+late 486 families of processors.  =LFENCE=, the next in line
+chronologically, was introduced in 2001 as part of SSE2 extensions.
+
+
+Nowadays =CPUID='s usage for serialization purposes is
+discouraged. =CPUID='s main purpose is to retrieve information about
+the CPU queried by the user, serialization is a side-effect of such
+retrieval.  The main functionality of =CPUID= imposes a cost that
+makes it unsuitable for timing small regions of instructions when
+compared to the newer alternatives.  The rationale behind this
 preference requires us to discuss the cost of measuring in the next
 section.
 
@@ -240,7 +252,7 @@ A measurement strategy is regarded /usable/ when $\mathbb{V}(v)$ and
 $\mathbb{V}(l)$ are close or equal to zero.
 
 
-The code for constructing the ensembles is simple enough, but it
+The code for constructing the ensembles is simple enough, but it is
 outlined below just because.  =Clock= is a class template whose
 =start= and =end= implement some measurement strategy.
 
@@ -248,11 +260,11 @@ outlined below just because.  =Clock= is a class template whose
 #+CAPTION: Outline of data gathering for clock stability test
 #+include: ./code/stability.cpp src c++ :lines "12-24"
 
-$\mathbb{V}(v)$ and $\mathbb{V}(l)$, and the global minimum to be
-subtracted can be used to compare measurement strategies, and that is
-precisely what we will do with =RDTSC+LFENCE= and =RDTSCP=.  The
-results below corresponds to the output of [[https://codeberg.org/juarez-gonza/gjq/src/commit/10338fb39bbd9167ff3af319d34321f9f039782c/calibration/counter_stability/main.cpp][my implementation]] of the
-algorithm just described.
+$\mathbb{V}(v)$, $\mathbb{V}(l)$, and the global minimum to be
+subtracted can be used to compare measurement strategies against each
+other, and that is precisely what we will do with =RDTSC+LFENCE= and
+=RDTSCP=.  The results below corresponds to the output of [[https://codeberg.org/juarez-gonza/gjq/src/commit/10338fb39bbd9167ff3af319d34321f9f039782c/calibration/counter_stability/main.cpp][my
+implementation]] of the algorithm just described.
 
 
 #+NAME: listing:stability-rdtsc-lfence
@@ -347,11 +359,22 @@ properly disabled.
   Variance of Minimums: 0  
 #+end_src
 
-Even though minimum and means seem to be stable, the outliers across
-the ensembles are not.  This makes a mess out of the variance of
-sample variances.  Again, the result in this case does not imply
-=RDTSCP= sucks as a measurement strategy, but rather that the system
-is ill configured.
+Even though minimums and means seem to be stable, the outliers across
+the ensemble are not.  This makes a mess out of the variance of sample
+variances.  Again, the result in this case does not imply =RDTSCP=
+sucks as a measurement strategy, but rather that the system is ill
+configured.
+
+
+For an example of a measurement strategy failing, the guide [[https://cis.temple.edu/~qzeng/cis3207-spring18/files/ia-32-ia-64-benchmark-code-execution-paper.pdf][How to
+Benchmark Code Execution Times on Intel® IA-32 and IA-64 Instruction
+Set Architectures]] shows how =CPUID= is not reliable when compared to
+=RDTSCP= due to its flaky variance of sample variances, minimum
+overhead cost, and variance of minimum overheads across the ensemble.
+As discussed towards the end of the previous section, this is most
+likely a result of =CPUID='s main functionality and its abuse as a
+serialization instruction.
+
 
 * What is the resolution of the TSC?
 
@@ -373,7 +396,7 @@ applications would have broken).
 
 
 Most modern x86 CPUs support [[https://docs.amd.com/r/en-US/ug1586-onload-user/Timer-TSC-Stability][invariant TSC]]. This feature is reported
-in =/proc/cpuinfo/= as two different flags:
+in =/proc/cpuinfo= as two different flags:
 
 - =constant_tsc=: ensures the TSC is updated at a constant rate,
   independent of processer frequency scaling.
