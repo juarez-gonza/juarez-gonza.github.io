@@ -54,12 +54,7 @@ microarchitectural level.  These are some of the pending issues:
 3. Does =RDTSC= itself incur some cost? How is this cost accounted for
    in our measurements?
 
-4. How does the TSC handle frequency scaling?
-
-   4.1. What is the resolution of the TSC? In other words, how close
-        can we get to measuring a single cycle?
-
-   4.2. Is the TSC shared across different cores?
+4. Are there alternatives to TSC?
 
 In the next few sections I will try to answer some these questions to
 the best of my knowledge.
@@ -103,9 +98,12 @@ Intel) support [[https://docs.amd.com/r/en-US/ug1586-onload-user/Timer-TSC-Stabi
 - =nonstop_tsc=: ensures the TSC is updated even when the processor
   enters a C-state.
 
-This is a fundamental change to the definition of TSC.  Now it no
-longer tracks CPU cycles per se, but rather "TSC cycles".  Now TSC is
-a measure of elapsed time instead of a measure of CPU cycles.
+This is a fundamental change to the definition of TSC.  Now TSC it no
+longer tracks CPU cycles per se, but rather "TSC cycles".  Now *TSC is
+a measure of elapsed TSC cycles* instead of a measure of elapsed CPU
+cycles.  This is fine as long as what we want is a high resolution,
+monotonic, steady clock source.  The [[sec:alternatives-to-tsc][final section]] will cover some
+alternatives for when we actually want CPU cycles.
 
 /Side note/: Invariant TSC not only ensures a stable TSC frequency
 within cores, but for single socket systems (my case) it is usually
@@ -368,7 +366,7 @@ implementation]] of the algorithm just described.
 
 
 #+NAME: listing:stability-rdtsc-lfence
-#+CAPTION: =LFENCE= + =RDTSC= strategy overhead stability in Zen 5 platform
+#+CAPTION: =LFENCE= + =RDTSC= strategy overhead stability in Zen 5 system
 #+begin_src sh
   Run      Variance     Mean         Min          Max         
   ----------------------------------------------------------------------
@@ -393,7 +391,7 @@ implementation]] of the algorithm just described.
 
 
 #+NAME: listing:stability-rdtscp
-#+CAPTION: =RDTSCP= strategy overhead stability in Zen 5 platform
+#+CAPTION: =RDTSCP= strategy overhead stability in Zen 5 system
 #+begin_src sh
   Run      Variance     Mean         Min          Max         
   ----------------------------------------------------------------------
@@ -428,15 +426,27 @@ the conservative overhead, the two methods would impose the same
 overhead to our measurements.
 
 
+/Side note/: There is something to be said about the minimum and
+maximum TSC values being multiples of 26.  This is a known issue (or
+feature) and it seems to be the case that =RDTSC= has a resolution of
+10 nanoseconds in (at least some) modern AMD families.  If we plotted
+the whole distiribution, we would notice every result being a multiple
+of 26.  Why 26? The Zen 5 system is configured at 2600MHz, 10
+nanosecond period being a 100MHz frequency yield the number 26.  The
+reason for this I am not sure and have struggled finding reliable
+sources on it. There seems to be some [[https://docs.amd.com/api/khub/documents/0N0kOYc9XGeXl19AhU7Qiw/content][100MHz reference clock]]
+somewhere, but I have not carefully read that article.
+
+
 The same algorithm may show large results when a system has a lot of
 noise due to poor configuration (preemption, frequency scaling).  The
-output below corresponds to the Cascade Lake platform where noise was
+output below corresponds to the Cascade Lake system where noise was
 caught in the measurements -- most likely some sort of preemption,
 because the process was pinned to a core and frequency scaling was
 properly disabled.
 
 #+NAME: listing:stability-rdtscp-cascade-lake
-#+CAPTION: =RDTSCP= strategy overhead stability in noisy Cascade Lake platform
+#+CAPTION: =RDTSCP= strategy overhead stability in noisy Cascade Lake system
 #+begin_src sh
   Run      Variance     Mean         Min          Max         
   ----------------------------------------------------------------------
@@ -461,9 +471,8 @@ properly disabled.
 
 Even though minimums and means seem to be stable, the outliers across
 the ensemble are not.  This makes a mess out of the variance of sample
-variances.  Again, the result in this case does not imply =RDTSCP=
-sucks as a measurement strategy, but rather that the system is ill
-configured.
+variances.  The result in this case does not imply =RDTSCP= sucks as a
+measurement strategy, but rather that the system is ill configured.
 
 
 For an example of a measurement strategy failing, the guide [[https://cis.temple.edu/~qzeng/cis3207-spring18/files/ia-32-ia-64-benchmark-code-execution-paper.pdf][How to
@@ -476,32 +485,115 @@ likely a result of =CPUID='s main functionality and its abuse as a
 serialization instruction.
 
 
-* What is the resolution of the TSC?
+* Alternatives to TSC
+<<sec:alternatives-to-tsc>>
 
-So far we have not made any assumption on the frequency at which the
-TSC gets updated.  If we want to measure time and we just want a
-monotonically increasing steady source that has a high resolution,
-then using the TSC should be fine (as far as I know).
+In the first section of this post I claimed that invariant TSC meant
+that TSC does not account for CPU cycles anymore.  This section
+introduces some alternatives that increment in proportion to actual
+CPU cycles.
+
+** Zen 2 and above: APERF register and =RDPRU=
+
+Modern AMD families have a Model Specific Register (MSR) called Actual
+Performance Frequency Clock Count, =APERF= for short, that increments
+in proportion to the actual number of core clocks while the core is in
+C0 state (i.e. when the core in not in a low power state).  It is
+often paired with another register, =MPERF=, but this pairing makes
+sense only when we consider other power states.  For our use case
+=APERF= is sufficient.
 
 
-But what if we want to measure at the finest level of granularity: CPU
-cycles.  Is TSC frequency $=$ core frequency?  Well, it depends.  In
-the classic Pentium chips where the TSC was introduced, that used to
-be the case.  Nowadays, not necessarily.  The feature that triggered
-this change is frequency scaling. From the very first days TSC was a
-/steady clock/ (i.e. updated at a constant rate).  If it followed the
-CPU clock on a CPU that implements frequency scaling, then it would
-have stopped being steady clock (only god knows how many existing
-applications would have broken).
+This register requires privileged mode to be read, or at least that
+was the case up until the introduction of =RDPRU= in Zen 2.  This
+instruction allows unprivileged reads to some registers that would
+otherwise require privileged mode to be read.  From its inception it
+was planned as a way to reduce syscall overhead when accessing low
+level metrics.
 
 
+Some compilers may not yet fully support =RDPRU= so we use its op code
+in an assembly block.
 
-As per the actual values for the frequency of the CPU and the TSC, the
-=turbostat= tool provides real time information.  If =constant_tsc=
-and =nonstop_tsc= are supported, then the =TSC_MHz= column should be
-the same for all cores and approximately constant for the whole
-duration of the capture.  This is shown below for both of the system's
-I have been playing with.
+#+NAME: listing:rdpru-implementation
+#+CAPTION: Reading registers with =RDPRU= in Zen 5
+#+include: ./code/rdpru.cpp src c++ :lines "1-31"
 
-These captures also show that the =TSC_MHz= is quite close to the core
-frequency.  
+=RDPRU= is non-serializing, so we need to use the same =LFENCE=
+placements as we did with raw =RDTSC= back in [[listing:initial-rdtsc-lfence-measurement][Listing 6]].
+
+#+NAME: listing:rdpru-usage-for-aperf
+#+CAPTION: Timing =APERF= with =RDPRU= in Zen 5
+#+include: ./code/rdpru.cpp src c++ :lines "33-45"
+
+Using the presented algorithm to detect whether the measurement
+strategy is any useful or not, we obtain the following:
+
+TODO: results and conclusions
+
+
+Intel also has an APERF (and MPERF), but it has no analogous to
+=RDPRU= that allows unprivileged reads so it is not usable for my
+purposes.  This leads us to the next alternative.
+
+** Performance Monitoring Counters
+
+Both AMD and Intel expose a limited set of [[https://docs.amd.com/r/en-US/57368-uProf-user-guide/4.2.-Performance-Monitoring-Counters-PMC][Performance Monitoring
+Counters]] that can be configured to count specific events occurring
+inside the processor.  These can be configured to track some specific
+event using an integer referred to as /Performance Event Select/.
+
+
+In Intel the format of this configuration is documented in [[https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html][Intel
+Software Developer Manual Vol 3 (A,B,C,D) Ch 22.6.8.1]].  My
+implementation uses a struct with an implicit conversion to its
+integer representation that packs every field into its expected place.
+
+
+#+NAME: listing:intel-perf-evt-sel
+#+CAPTION: Performance Event Select in Cascade Lake
+#+include: ./code/perf_evt_sel.cpp src c++ :lines "3-22"
+
+Similarly, AMD documents its format in [[https://docs.amd.com/v/u/en-US/57238_C1_pub_049][PPR for AMD family 1Ah Vol 1 Ch
+2.1.15]] (look for =PERF_CTL=).  The implementation on my side is
+similar to the Intel one.
+
+#+NAME: listing:amd-perf-evt-sel
+#+CAPTION: Performance Event Select in Zen 5
+#+include: ./code/perf_evt_sel.cpp src c++ :lines "23-41"
+
+
+Most of the fields have adequate default values, we really just care
+about the event codes for:
+
+- AMD =CyclesNotItHalt=: Counts cycles when the thread is not halted.
+
+- Intel =UnHalted Core Cycles=: This event counts core clock cycles
+  when the clock signal on a specific core is running (not halted).
+
+We can read their event codes from the respective programming guides
+and define them in our program using the structs above.
+
+#+NAME: listing:event-definition
+#+CAPTION: Defining =CyclesNotInHalt= and =UnHalted Core Cycles= variables
+#+include: ./code/perf_evt_sel.cpp src c++ :lines "42-44"
+
+After some boring boilerplate...
+
+#+NAME: listing:perf-usage
+#+CAPTION: Helpers for =perf= usage
+#+include: ./code/perf_evt_sel.cpp src c++ :lines "45-75"
+
+... we can take measurements as we used to, taking into account that
+=RDPMC= is a non-serializing instruction.
+
+
+#+NAME: listing:measuring-with-rdpmc
+#+CAPTION: Timing with =RDMPC=
+#+include: ./code/perf_evt_sel.cpp src c++ :lines "79-104"
+
+TODO: Results
+
+* Conclusions
+
+Timing regions of code is not trivial.
