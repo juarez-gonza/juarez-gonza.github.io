@@ -1,4 +1,4 @@
-#+title: The speed of nothing (in Zen 5 and Cascade Lake)
+#+title: Measuring the speed of nothing (Zen 5 and Cascade Lake)
 #+author: Gonzalo Juarez
 
 In this post I will explain some mechanisms that may be used to
@@ -678,14 +678,14 @@ strategy is any useful or not, we obtain the following:
   Variance of Minimums: 0
 #+end_src
 
-For Zen 5 reading the unhalted core cycles from PMC actually yield the
-best statistics out of all the studied methods.  The poorly tuned
-Cascade Lake system still has a lot of noise. Although the mean
-variance, variance of sample variances, and variance of minimums are
-much lower than in the [[listing:stability-rdpmc-cascade-lake][RDTSCP based measurement strategy]], I still
-would not feel comfortable enough with this system's configuration to
-claim that PMC is more resilient to noise than RDTSC (but it is
-something worth studying, I think).
+For the Zen 5 system reading the unhalted core cycles from PMC
+actually yield the best statistics out of all the studied methods.
+The poorly tuned Cascade Lake system still has a lot of
+noise. Although the mean variance, variance of sample variances, and
+variance of minimums are much lower than in the [[listing:stability-rdpmc-cascade-lake][RDTSCP based
+measurement strategy]], I still would not feel comfortable enough with
+this system's configuration to claim that PMC is more resilient to
+noise than RDTSC (but it is something worth studying, I think).
 
 
 * Conclusions
