@@ -231,30 +231,31 @@ some examples.
 
 * Serializing =RDTSC=
 
-The already referenced guide [[https://www.ccsl.carleton.ca/~jamuir/rdtscpm1.pdf][Using the =RDTSC= Instruction for
-Performance Monitoring]] has a whole chapter discussing issues affecting
-=RDTSC=, the first of which being /out of order execution/.
+The already referenced guide, [[https://www.ccsl.carleton.ca/~jamuir/rdtscpm1.pdf][Using the =RDTSC= Instruction for
+Performance Monitoring]], has a whole chapter discussing issues
+affecting =RDTSC=.  The first of these issues is /out of order
+execution/.
 
 
 In the code of [[listing:initial-rdtsc-measurement][Listing 2]], placed below for readability, a cache miss
-in the second statement would prolongue the execution time of the
-corresponding load.  This provides a great opportunity for an out of
-order execution pipeline to finalize the execution of the final
-=__rdtsc()= before the load it is supposed to measure -- both Zen 5
-and Cascade Lake feature such a pipeline.
+in the second statement would increase the execution time of the load
+instruction emitted for this statement.  This provides a great
+opportunity for an out of order execution pipeline to finalize the
+execution of the last =__rdtsc()= before the load it is supposed to
+measure.  Both Zen 5 and Cascade Lake feature such a pipeline.
 
 #+NAME: listing:initial-rdtsc-measurement-copy
 #+CAPTION: Measuring cache line access with =RDTSC= (copied from [[listing:initial-rdtsc-measurement][Listing 2]])
 #+include: ./code/dummy_begin_end.cpp src c++ :lines "21-26"
 
 
-To avoid this scenario and similar ones, x86 ISA offers serializing
-instructions such as [[https://www.felixcloutier.com/x86/lfence][LFENCE]].  =LFENCE= does not execute until
-preceding instructions have completed locally (i.e.  writes may not
-yet be globally visible), and no subsequent instruction begins
-execution until =LFENCE= completes (fetching may take place, but not
-even speculative execution of instructions can take place prior to
-=LFENCE= completion).
+To avoid this scenario or similar ones the x86 ISA offers serializing
+instructions such as [[https://www.felixcloutier.com/x86/lfence][LFENCE]].  =LFENCE= does not execute until all
+preceding instructions have completed locally (writes may not yet be
+globally visible), and no subsequent instruction begins execution
+until =LFENCE= completes (fetching may take place, but not even
+speculative execution of instructions can take place prior to =LFENCE=
+completion).
 
 #+NAME: listing:initial-rdtsc-lfence-measurement
 #+CAPTION: Measuring cache line access with =RDTSC= and =LFENCE=
@@ -262,41 +263,44 @@ even speculative execution of instructions can take place prior to
 
 In the preceding code
 
-- =LFENCE 1= ensures no prior computation is ordered after the =begin= time-stamp.
+- =LFENCE 1= ensures no previous statement is ordered after the
+  =begin= time-stamp.
 
-- =LFENCE 2= ensures =end= time-stamp is not reordered before the computation,
-  and that the computation has fully finished by the time =end= is computed.
+- =LFENCE 2= ensures =end= time-stamp is not reordered before or to
+  the middle of the measured region, and that the region has fully
+  finished by the time =end= is computed.
 
-- =LFENCE 3= ensures =total_access_cycles= computation is not
-  reordered before =end= time-stamp (avoids enlarging the timed region).
+- =LFENCE 3= ensures the computation of =total_access_cycles= is not
+  reordered before =end= time-stamp (avoiding an enlargement of the
+  timed region).
 
 
 /Question/: Why is there no =LFENCE= after =begin=? Could an
 instruction in the measured region finalize before the initial
 =RDTSC=?  The referenced Intel guides and my online searching seem to
-agree on the presented convention but I have not seen this point being
-addressed (maybe I am just bad at searching information or there is
-something obvious I am missing).
+agree on the presented convention but I have not seen this particular
+point being addressed (maybe I am just bad at searching information or
+there is something obvious I am missing).
 
 
-Modern x86 instruction sets have added a new instruction: [[https://www.felixcloutier.com/x86/rdtscp][RDSTCP]].
-This instruction is a =RDTSC= that waits until all previous
-instructions have executed. So the [[listing:initial-rdtsc-lfence-measurement][previous Listing]] can be rewritten
-to
+Newer x86 instruction sets have added [[https://www.felixcloutier.com/x86/rdtscp][RDSTCP]].  This instruction can be
+though of as a =RDTSC= that waits until all previous instructions have
+executed. So the [[listing:initial-rdtsc-lfence-measurement][previous Listing]] can be rewritten to
 
 #+NAME: listing:initial-rdtscp-lfence-measurement
 #+CAPTION: Measuring cache line access with =RDTSCP= and =LFENCE=
 #+include: ./code/dummy_begin_end.cpp src c++ :lines "43-52"
 
-There is one more serializing instruction: =CPUID=.  It can be used in
+There is one more serializing instruction: [[https://www.felixcloutier.com/x86/cpuid][CPUID]].  It can be used in
 the places where =LFENCE= is used in [[listing:initial-rdtsc-lfence-measurement][Listing 3]].  =CPUID= is actually
 the oldest of the serialization instructions discussed so far,
 introduced for the first time in 1993 with the launch of Pentium and
-late 486 families of processors.  =LFENCE=, the next in line
-chronologically, was introduced in 2001 as part of SSE2 extensions.
+late 486 families of processors.  For reference, =LFENCE= is the next
+in line chronologically and it was introduced in 2001 as part of SSE2
+extensions.
 
 
-Nowadays =CPUID='s usage for serialization purposes is
+Nowadays =CPUID= usage for serialization purposes is
 discouraged. =CPUID='s main purpose is to retrieve information about
 the CPU queried by the user, serialization is a side-effect of such
 retrieval.  The main functionality of =CPUID= imposes a cost that
