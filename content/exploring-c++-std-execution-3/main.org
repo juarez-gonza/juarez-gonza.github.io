@@ -433,6 +433,8 @@ that is not entirely right, and why it is partially true.
 * Appendix: Compositional patterns in S&R slang
 <<appendix:compositional-patterns>>
 
+** Lifting
+
 #+NAME: listing:just-sender-factory
 #+CAPTION: =just= sender factory
 #+BEGIN_SRC C++
@@ -451,6 +453,8 @@ that is not entirely right, and why it is partially true.
   };
   static constexpr auto just = [](auto x) { return just_::snd(x); };
 #+END_SRC
+
+** Mapping
 
 #+NAME: listing:then-sender-adaptor
 #+CAPTION: =then= sender adaptor
@@ -493,7 +497,7 @@ that is not entirely right, and why it is partially true.
   };
 #+END_SRC
 
-
+** Sequencing
 
 #+NAME: listing:let_value-sender-adaptor
 #+CAPTION: =let_value= sender adaptor
@@ -537,7 +541,7 @@ that is not entirely right, and why it is partially true.
     };
 #+END_SRC
 
-
+** Waiting results
 
 #+NAME: listing:sync_wait-sender-consumer
 #+CAPTION: =sync_wait= sender consumer

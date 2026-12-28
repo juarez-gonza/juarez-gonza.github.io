@@ -48,6 +48,9 @@ struct EventInfo {
   std::uint64_t ev;
 };
 
+inline constexpr EventInfo amd_cycles_not_halted_evt{"LsNotHaltedCyc", PERF_TYPE_RAW, amd_cycles_not_halted};
+inline constexpr EventInfo intel_unhalted_core_cycles_evt{"UnHalted Core Cycles", PERF_TYPE_RAW, intel_unhalted_core_cycles};
+
 inline int perf_event_open(perf_event_attr * hw, pid_t pid, int cpu, int group_fd, unsigned long flags) {
   int fd = static_cast<int>(syscall(__NR_perf_event_open, hw, pid, cpu, group_fd, flags));
   if (fd == -1) {
@@ -82,9 +85,7 @@ int main() {
   if (sched_setaffinity(0, sizeof(set), &set) != 0)
     throw std::runtime_error("Could not pin thread to a cpu");
 
-  EventInfo info = is_amd ?
-    EventInfo{"LsNotHaltedCyc", PERF_TYPE_RAW, amd_cycles_not_halted}
-    : EventInfo{"UnHalted Core Cycles", PERF_TYPE_RAW, intel_unhalted_core_cycles};
+  EventInfo info = is_amd ? amd_cycles_not_halted_evt : intel_unhalted_core_cycles_evt ;
   perf_event_attr attr = configure_event(info.type, info.ev, false);
   attr.pinned = 1;
   int fd = perf_event_open(&attr, pid, cpu, -1, 0);

@@ -32,6 +32,16 @@ __attribute__((always_inline)) static inline std::uint64_t read_rdpru(std::uint3
 int main() {
   constexpr std::uint32_t aperf_reg = 1;
 
+  // setup before measuring...
+
+  cpu_set_t set;
+  CPU_ZERO(&set);
+  CPU_SET(sched_getcpu(), &set);
+  if (sched_setaffinity(0, sizeof(set), &set) != 0)
+    throw std::runtime_error("Could not pin thread to a cpu");
+
+  // ...
+
   _mm_lfence(); // LFENCE 1
   std::uint64_t begin = read_rdpru(aperf_reg);
 
