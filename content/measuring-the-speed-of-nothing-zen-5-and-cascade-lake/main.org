@@ -626,23 +626,42 @@ programming guides and define the event performance select entries
 using the structs just defined.
 
 #+NAME: listing:event-definition
-#+CAPTION: Defining =CyclesNotInHalt= and =UnHalted Core Cycles= variables
-#+include: ./code/perf_evt_sel.cpp src c++ :lines "42-53"
+#+CAPTION: Defining =CyclesNotInHalt= and =UnHalted Core Cycles=
+#+include: ./code/perf_evt_sel.cpp src c++ :lines "42-55"
 
-Next we just need some boring boilerplate in order to use =perf=
+Next we just need some boring boilerplate in order to use =perf_event=
 programatically.
 
 #+NAME: listing:perf-usage
 #+CAPTION: Helpers for =perf= usage
-#+include: ./code/perf_evt_sel.cpp src c++ :lines "54-78"
+#+include: ./code/perf_evt_sel.cpp src c++ :lines "56-82"
 
-Now we can measure using the same structure as before, taking into
-account that =RDPMC= is a non-serializing instruction and that PMCs
-may differ between cores.
+
+For the full code implementing =perf_event= wrappers see [[https://codeberg.org/juarez-gonza/gjq/src/branch/main/calibration/clocks/include/calibration/perf_event.hpp][my
+implementation]]. But the most relevant parts are its constructor, which
+makes use of the helpers we just defined, and reading the counter from
+a memory mapped =perf_event_mmap_page= struct using a seqlock that
+protects its members:
+
+#+NAME: listing:perf-seqlock
+#+CAPTION: =perf_counter= wrapper over =perf_event_mmap_page= and seqlock =RDPMC= reads
+#+include: ./code/perf_evt_sel.cpp src c++ :lines "183-208"
+
+
+A clock class that takes into account the non-serializing nature of
+=RDPMC= and the fact that the counter may not be synced between
+different cores can be implemented in the following manner.
+
+#+NAME: listing:pmc-clock
+#+CAPTION: =pmc_clock=
+#+include: ./code/perf_evt_sel.cpp src c++ :lines "209-242"
+
+And this results in us being able to measure using the same general
+structure as before.
 
 #+NAME: listing:measuring-with-rdpmc
 #+CAPTION: Timing with =RDMPC=
-#+include: ./code/perf_evt_sel.cpp src c++ :lines "82-111"
+#+include: ./code/perf_evt_sel.cpp src c++ :lines "246-268"
 
 Using the presented algorithm to detect whether the measurement
 strategy is any useful or not, we obtain the following:
@@ -652,20 +671,20 @@ strategy is any useful or not, we obtain the following:
 #+begin_src sh
   Run      Variance     Mean         Min          Max         
   ----------------------------------------------------------------------
-  0        0            46           46           47          
-  1        0            46           46           130         
-  2        0            46           46           46          
-  3        0            46           46           130
+  0        0            57           57           93          
+  1        0            57           57           58          
+  2        0            57           56           195         
+  3        0            57           56           151
   ...
-  10       0            46           46           46          
-  11       0            46           46           46          
-  12       0            46           46           46          
-  13       0            46           46           48          
+  10       0            57           57           136         
+  11       0            57           56           142         
+  12       0            57           57           150         
+  13       0            57           57           151          
   ...
-  96       0            46           46           48          
-  97       0            46           46           46          
-  98       0            46           46           130         
-  99       0            46           46           135         
+  96       0            57           56           102         
+  97       0            57           57           57          
+  98       0            57           56           151         
+  99       0            57           57           145         
   Mean of Variances: 0
   Variance of Variances: 0
   Variance of Minimums: 0
@@ -677,35 +696,36 @@ strategy is any useful or not, we obtain the following:
 #+begin_src sh
   Run      Variance     Mean         Min          Max         
   ----------------------------------------------------------------------
-  0        7            41           40           801         
-  1        5            41           40           652         
-  2        1            41           40           47          
-  3        1            41           40           46            
+  0        2995         46           46           12686       
+  1        1576         46           46           12602       
+  2        793          46           46           8954        
+  3        1107         46           46           7800          
+
   ...
-  10       1            41           40           47          
-  11       8            41           40           645         
-  12       15           41           40           834         
-  13       9            41           40           672         
+  10       3049         46           46           12463       
+  11       760          46           46           8768        
+  12       1575         46           46           9062        
+  13       1324         46           46           9593        
+  14       0            46           46           55              
   ...
-  96       5            41           40           652         
-  97       28           41           40           1569        
-  98       1            41           40           43          
-  99       1            41           40           43          
-  Mean of Variances: 9
-  Variance of Variances: 60
+  96       0            46           46           55          
+  97       1806         46           46           9876        
+  98       511          46           46           7200        
+  99       1844         46           46           8213        
+  Mean of Variances: 1338
+  Variance of Variances: 876236
   Variance of Minimums: 0
 #+end_src
 
-For the Zen 5 system reading the unhalted core cycles from PMC
-actually yielded the best statistics out of all the strategies
-presented so far.  The poorly tuned Cascade Lake system still has a
-lot of noise. Although the mean variance, variance of sample
-variances, and variance of minimums are much lower than in the [[listing:stability-rdpmc-cascade-lake][RDTSCP
-based measurement strategy]], I still would not feel comfortable enough
-with the Cascade Lake system configuration to claim that PMC is more
-resilient to noise than RDTSC (but it is something worth studying, I
-think).
-
+For the Zen 5 system reading the unhalted core cycles from PMC has
+yield the best statistics for variance and the same global minimum as
+the =RDTSCP= and =LFENCE= + =RDTSC= strategies (its mean variance is
+not truly $0$, but the computation operates on integers so at least it
+is $\lt 1$) .  The poorly tuned Cascade Lake system still has a lot of
+noise and the results represent this, as expected.  The variance of
+sample variances and variance of minimums are much lower than in the
+[[listing:stability-rdpmc-cascade-lake][RDTSCP based measurement strategy]] for the same microarchitecture,
+however.
 
 * Conclusions
 
