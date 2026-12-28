@@ -284,7 +284,7 @@ there is something obvious I am missing).
 
 
 Newer x86 instruction sets have added [[https://www.felixcloutier.com/x86/rdtscp][RDSTCP]].  This instruction can be
-though of as a =RDTSC= that waits until all previous instructions have
+thought of as a =RDTSC= that waits until all previous instructions have
 executed. So the [[listing:initial-rdtsc-lfence-measurement][previous Listing]] can be rewritten to
 
 #+NAME: listing:initial-rdtscp-lfence-measurement
@@ -335,8 +335,8 @@ have more time to study the claim.
 
 
 The general idea of the algorithm is to setup a system with minimal
-noise (no preemption and constant frequency, as discussed a [[sec:counting-time][couple of
-sections ago]]) and construct an ensemble of $M$ runs $\{ m_i
+noise (no preemption and constant frequency, as discussed in [[sec:counting-time][the
+previous section]]) and construct an ensemble of $M$ runs $\{ m_i
 \}_{i=1}^M$, each consisting of $N$ empty region measurements.  Then
 compute
 
@@ -432,11 +432,12 @@ strategies with more data about percentiles to get a clearer picture
 of the corresponding distributions, but at first sight we can say that
 both strategies can be regarded as usable ($\mathbb{V}(l) =
 \mathbb{V}(v) = 0$).  The results above do seem to point at =LFENCE= +
-=RDTSC= being somewhat lighter than mean wise, and =RDTSCP= being less
-noisy due to its lower mean of variances, but these claims have no
-statistical significance so far.  Since the guide proposes using the
-minimum as the conservative overhead, the two methods would impose the
-same overhead to our measurements.
+=RDTSC= being somewhat lighter than =RDTSCP= mean wise, and =RDTSCP=
+being less noisy than =LFENCE= + =RDTSC= due to its lower mean of
+variances, but these claims have no statistical significance so far.
+Since the guide proposes using the minimum as the conservative
+overhead, the two methods would impose the same overhead to our
+measurements.
 
 
 /Side note/: There is something to be said about the minimum and
@@ -450,7 +451,7 @@ frequency of 100MHz, this yields the number 26.  I am not sure of the
 reason for this and have struggled finding reliable sources on
 it. There seems to be some [[https://docs.amd.com/api/khub/documents/0N0kOYc9XGeXl19AhU7Qiw/content][100MHz reference clock]] somewhere, but I
 have not carefully read that article so it is left as an exercise to
-the interested reader (or me sometime in the future).
+the interested reader (or me some time in the future).
 
 
 The same algorithm can show large variances when a system has a lot of
@@ -510,7 +511,7 @@ introduces some alternatives that are directly related to actual
 processor cycles.  Of course the TSC is also related to processor
 cycles for systems where frequency scaling is disabled and the
 microarchitecture, such as Zen 5 and Cascade Lake, defines the
-invariant TSC frequency as the frequency of the processor at P0 state.
+invariant TSC frequency as the frequency of the processor in P0 state.
 
 ** Zen 2 and above: APERF register and =RDPRU=
 
