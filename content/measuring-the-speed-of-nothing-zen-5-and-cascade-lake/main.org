@@ -317,14 +317,15 @@ It would be naive to think that measuring via =RDTSC= is free of
 overhead introduced by it can be estimated.  If the answer is
 positive, then we can subtract the overhead from the measured
 quantities to obtain a somewhat faithful duration of the timed region
-(up to the resolution of the measurement mechanism itself).
+(up to the resolution of the measurement mechanism itself at least).
 
 
 Contents of this section are based on [[https://cis.temple.edu/~qzeng/cis3207-spring18/files/ia-32-ia-64-benchmark-code-execution-paper.pdf][How to Benchmark Code Execution
 Times on Intel® IA-32 and IA-64 Instruction Set Architectures]].  The
 main technique explained in this guide is an algorithm that tries to
-detect the stability of the variance of measurements over empty time
-regions.
+detect the stability of the variance of measurements over empty
+regions of code.
+
 
 /Side note/: The guide claims the algorithm serves as a "proof" of
 [[https://en.wikipedia.org/wiki/Ergodicity][ergodicity]], but I have my doubts about that claim.  Seems more like a
@@ -333,11 +334,11 @@ comfort zone discussing stochastics, so I will let that slide until I
 have more time to study the claim.
 
 
-The general idea is to setup a system with minimal noise (no
-preemption and constant frequency, as discussed a
-[[sec:counting-time][couple of sections ago]]) and build an ensemble
-of $M$ runs $\{ m_i \}_{i=1}^M$, each consisting of $N$ empty region
-measurements.  Then compute
+The general idea of the algorithm is to setup a system with minimal
+noise (no preemption and constant frequency, as discussed a [[sec:counting-time][couple of
+sections ago]]) and construct an ensemble of $M$ runs $\{ m_i
+\}_{i=1}^M$, each consisting of $N$ empty region measurements.  Then
+compute
 
 - the sample variances within runs $v := \{\mathbb{V}(m_i)\}_{i=1}^M$
   and the variance of sample variances $\mathbb{V}(v)$; and
@@ -354,9 +355,9 @@ These estimators are useful because:
   propagation.
 
 - The minimum observed overhead can be used as a conservative
-  estimator of the overhead to be subtracted from timed region
-  measurements.  This should be ok as long as the minimum observed
-  overhead is stable across runs (low variance).
+  estimator of the overhead to be subtracted from the measurements of
+  regions of code.  This should be ok as long as the minimum observed
+  overhead is stable across runs (low variance of minimums).
 
 A measurement strategy is regarded /usable/ when $\mathbb{V}(v)$ and
 $\mathbb{V}(l)$ are close or equal to zero.
@@ -372,7 +373,7 @@ outlined below just because.  =Clock= is a class template whose
 
 $\mathbb{V}(v)$, $\mathbb{V}(l)$, and the global minimum to be
 subtracted can be used to compare measurement strategies against each
-other, and that is precisely what we will do with =RDTSC+LFENCE= and
+other.  That is precisely what we will do with =RDTSC+LFENCE= and
 =RDTSCP=.  The results below correspond to the output of [[https://codeberg.org/juarez-gonza/gjq/src/commit/10338fb39bbd9167ff3af319d34321f9f039782c/calibration/counter_stability/main.cpp][my
 implementation]] of the algorithm just described.
 
@@ -430,32 +431,34 @@ We could of course enchance our understanding of the measurement
 strategies with more data about percentiles to get a clearer picture
 of the corresponding distributions, but at first sight we can say that
 both strategies can be regarded as usable ($\mathbb{V}(l) =
-\mathbb{V}(v) = 0$).  The results above do seem to point at =RDTSCP=
-being somewhat lighter than =LFENCE= + =RDTSC= mean wise and less
-noisy due to its lower mean of variances, but this has no statistical
-significance so far.  Since the guide proposes using the minimum as
-the conservative overhead, the two methods would impose the same
-overhead to our measurements.
+\mathbb{V}(v) = 0$).  The results above do seem to point at =LFENCE= +
+=RDTSC= being somewhat lighter than mean wise, and =RDTSCP= being less
+noisy due to its lower mean of variances, but these claims have no
+statistical significance so far.  Since the guide proposes using the
+minimum as the conservative overhead, the two methods would impose the
+same overhead to our measurements.
 
 
 /Side note/: There is something to be said about the minimum and
-maximum TSC values being multiples of 26.  This is a known issue (or
-feature) and it seems to be the case that =RDTSC= has a resolution of
-10 nanoseconds in (at least some) modern AMD families.  If we plotted
-the whole distiribution, we would notice every result being a multiple
-of 26.  Why 26? The Zen 5 system is configured at 2600MHz, 10
-nanosecond period being a 100MHz frequency yield the number 26.  The
-reason for this I am not sure and have struggled finding reliable
-sources on it. There seems to be some [[https://docs.amd.com/api/khub/documents/0N0kOYc9XGeXl19AhU7Qiw/content][100MHz reference clock]]
-somewhere, but I have not carefully read that article.
+maximum TSC values being multiples of 26 for the Zen 5 CPU.  This is a
+known issue (or feature) and it seems to be the case that =RDTSC= has
+a resolution of 10 nanoseconds in (at least some) modern AMD families.
+If we plotted the whole distiribution, we would notice every
+measurement is a multiple of 26.  Why 26? The Zen 5 system is
+configured at 2600MHz, a 10 nanosecond period translates to a
+frequency of 100MHz, this yields the number 26.  I am not sure of the
+reason for this and have struggled finding reliable sources on
+it. There seems to be some [[https://docs.amd.com/api/khub/documents/0N0kOYc9XGeXl19AhU7Qiw/content][100MHz reference clock]] somewhere, but I
+have not carefully read that article so it is left as an exercise to
+the interested reader (or me sometime in the future).
 
 
-The same algorithm may show large results when a system has a lot of
-noise due to poor configuration (preemption, frequency scaling).  The
-output below corresponds to the Cascade Lake system where noise was
-caught in the measurements -- most likely some sort of preemption,
-because the process was pinned to a core and frequency scaling was
-properly disabled.
+The same algorithm can show large variances when a system has a lot of
+noise due to poor configuration (preemption and/or frequency scaling
+taking place mid-measurement).  The output below corresponds to the
+Cascade Lake system where noise was caught in the measurements -- most
+likely some sort of preemption, because the process was pinned to a
+core and frequency scaling was properly disabled.
 
 #+NAME: listing:stability-rdtscp-cascade-lake
 #+CAPTION: =RDTSCP= strategy overhead stability in noisy Cascade Lake system
@@ -481,51 +484,56 @@ properly disabled.
   Variance of Minimums: 0  
 #+end_src
 
-Even though minimums and means seem to be stable, the outliers across
-the ensemble are not.  This makes a mess out of the variance of sample
-variances.  The result in this case does not imply =RDTSCP= sucks as a
-measurement strategy, but rather that the system is ill configured.
+Even though minimums and means seem to be stable throughout runs, the
+outliers across the ensemble are not.  This makes a mess out of the
+variance of sample variances.  The result in this case does not imply
+=RDTSCP= sucks as a measurement strategy, but rather that the system
+is ill configured.
 
 
-For an example of a measurement strategy failing, the guide [[https://cis.temple.edu/~qzeng/cis3207-spring18/files/ia-32-ia-64-benchmark-code-execution-paper.pdf][How to
-Benchmark Code Execution Times on Intel® IA-32 and IA-64 Instruction
-Set Architectures]] shows how =CPUID= is not reliable when compared to
-=RDTSCP= due to its flaky variance of sample variances, minimum
-overhead cost, and variance of minimum overheads across the ensemble.
-As discussed towards the end of the previous section, this is most
-likely a result of =CPUID='s main functionality and its abuse as a
-serialization instruction.
+For an example of a measurement strategy actually failing to be
+usable, the guide [[https://cis.temple.edu/~qzeng/cis3207-spring18/files/ia-32-ia-64-benchmark-code-execution-paper.pdf][How to Benchmark Code Execution Times on Intel®
+IA-32 and IA-64 Instruction Set Architectures]] shows how =CPUID= is not
+reliable when compared to =RDTSCP= due to its flaky variance of sample
+variances, minimum overhead cost, and variance of minimums across the
+ensemble.  As discussed towards the end of the previous section, this
+is most likely a result of =CPUID='s main functionality and its abuse
+as a serialization instruction.
 
 
 * Alternatives to TSC
 <<sec:alternatives-to-tsc>>
 
-In the first section of this post I claimed that invariant TSC meant
-that TSC does not account for CPU cycles anymore.  This section
-introduces some alternatives that increment in proportion to actual
-CPU cycles.
+In the first section of this post I claimed that invariant TSC implied
+that the TSC does not count processor cycles anymore.  This section
+introduces some alternatives that are directly related to actual
+processor cycles.  Of course the TSC is also related to processor
+cycles for systems where frequency scaling is disabled and the
+microarchitecture, such as Zen 5 and Cascade Lake, defines the
+invariant TSC frequency as the frequency of the processor at P0 state.
 
 ** Zen 2 and above: APERF register and =RDPRU=
 
 Modern AMD families have a Model Specific Register (MSR) called Actual
-Performance Frequency Clock Count, =APERF= for short, that increments
-in proportion to the actual number of core clocks while the core is in
-C0 state (i.e. when the core in not in a low power state).  It is
-often paired with another register, =MPERF=, but this pairing makes
-sense only when we consider other power states.  For our use case
-=APERF= is sufficient.
+Performance Frequency Clock Count, =APERF= for short.  =APERF=
+increments according to the actual number of core clocks while the
+core is in C0 state.
 
 
-This register requires privileged mode to be read, or at least that
-was the case up until the introduction of =RDPRU= in Zen 2.  This
-instruction allows unprivileged reads to some registers that would
-otherwise require privileged mode to be read.  From its inception it
-was planned as a way to reduce syscall overhead when accessing low
-level metrics.
+/Side note/: =APERF= is often paired with another register, =MPERF=,
+but this pairing makes sense only when we consider other power states.
+For our use case =APERF= is sufficient.
 
 
-Some compilers may not yet fully support =RDPRU= so we use its op code
-in an assembly block.
+=APERF= requires privileged mode to be read, or at least that was the
+case up until the introduction of =RDPRU= in Zen 2.  This instruction
+allows unprivileged reads to some registers that would otherwise
+require privileged mode to be read.  From its inception it was planned
+as a way to reduce syscall overhead when accessing low level metrics.
+
+
+Some compilers may not yet fully support =RDPRU= so we may use its
+op-code in an assembly block.
 
 #+NAME: listing:rdpru-implementation
 #+CAPTION: Reading registers with =RDPRU= in Zen 5
@@ -537,7 +545,7 @@ raw =RDTSC= back in [[listing:initial-rdtsc-lfence-measurement][Listing 6]] and 
 
 #+NAME: listing:rdpru-usage-for-aperf
 #+CAPTION: Timing =APERF= with =RDPRU= in Zen 5
-#+include: ./code/rdpru.cpp src c++ :lines "33-45"
+#+include: ./code/rdpru.cpp src c++ :lines "33-55"
 
 Using the presented algorithm to detect whether the measurement
 strategy is any useful or not, we obtain the following:
@@ -569,16 +577,12 @@ strategy is any useful or not, we obtain the following:
 As per the criterion based on variance of sample variances and
 variance of minimums, =APERF= is a usable measurement strategy.  The
 minimum value is actually 1 cycle below the =LFENCE= + =RDTSC= and
-=RDTSCP= strategies, and its mean variance is significantly lower.  Of
-course comparing the =RDTSC= methods to this one is only "fair"
-because frequency scaling and external noise have been tuned off from
-the testing environment, and TSC increments at the rate of P0 core
-cycle for this microarchitecture.
+=RDTSCP= strategies, and its mean variance is significantly lower.
 
 
-Intel also has an APERF (and MPERF), but it has no analogous to
-=RDPRU= that allows unprivileged reads so it is not usable for my
-purposes.  This lead me to the next alternative.
+Intel also has an =APERF= register (and =MPERF=), but it has no
+analogous to =RDPRU= that allows unprivileged reads so it is not
+usable for our purposes.  This leads us to the next alternative.
 
 ** Performance Monitoring Counters
 
@@ -610,33 +614,34 @@ similar to the Intel one.
 Most of the fields have adequate default values, we really just care
 about the event codes for:
 
-- AMD =CyclesNotItHalt=: Counts cycles when the thread is not halted.
+- AMD =CyclesNotInHalt=: Counts core cycles when the thread is not
+  halted.
 
-- Intel =UnHalted Core Cycles=: This event counts core clock cycles
-  when the clock signal on a specific core is running (not halted).
+- Intel =UnHalted Core Cycles=: Counts core clock cycles when the
+  clock signal on a specific core is running (not halted).
 
-We can read the event code values from the respective programming
-guides and define the event performance select entries using the
-structs above.
+We can read the event codes of these events from the respective
+programming guides and define the event performance select entries
+using the structs just defined.
 
 #+NAME: listing:event-definition
 #+CAPTION: Defining =CyclesNotInHalt= and =UnHalted Core Cycles= variables
-#+include: ./code/perf_evt_sel.cpp src c++ :lines "42-44"
+#+include: ./code/perf_evt_sel.cpp src c++ :lines "42-53"
 
-After some boring boilerplate...
+Next we just need some boring boilerplate in order to use =perf=
+programatically.
 
 #+NAME: listing:perf-usage
 #+CAPTION: Helpers for =perf= usage
-#+include: ./code/perf_evt_sel.cpp src c++ :lines "45-75"
+#+include: ./code/perf_evt_sel.cpp src c++ :lines "54-78"
 
-... we can take measurements as we used to, taking into account that
-=RDPMC= is a non-serializing instruction and that PMCs may differ
-between cores.
-
+Now we can measure using the same structure as before, taking into
+account that =RDPMC= is a non-serializing instruction and that PMCs
+may differ between cores.
 
 #+NAME: listing:measuring-with-rdpmc
 #+CAPTION: Timing with =RDMPC=
-#+include: ./code/perf_evt_sel.cpp src c++ :lines "79-110"
+#+include: ./code/perf_evt_sel.cpp src c++ :lines "82-111"
 
 Using the presented algorithm to detect whether the measurement
 strategy is any useful or not, we obtain the following:
@@ -691,13 +696,14 @@ strategy is any useful or not, we obtain the following:
 #+end_src
 
 For the Zen 5 system reading the unhalted core cycles from PMC
-actually yield the best statistics out of all the studied methods.
-The poorly tuned Cascade Lake system still has a lot of
-noise. Although the mean variance, variance of sample variances, and
-variance of minimums are much lower than in the [[listing:stability-rdpmc-cascade-lake][RDTSCP based
-measurement strategy]], I still would not feel comfortable enough with
-this system's configuration to claim that PMC is more resilient to
-noise than RDTSC (but it is something worth studying, I think).
+actually yielded the best statistics out of all the strategies
+presented so far.  The poorly tuned Cascade Lake system still has a
+lot of noise. Although the mean variance, variance of sample
+variances, and variance of minimums are much lower than in the [[listing:stability-rdpmc-cascade-lake][RDTSCP
+based measurement strategy]], I still would not feel comfortable enough
+with the Cascade Lake system configuration to claim that PMC is more
+resilient to noise than RDTSC (but it is something worth studying, I
+think).
 
 
 * Conclusions
