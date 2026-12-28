@@ -53,16 +53,16 @@
 <h2>Table of Contents</h2>
 <div id="text-table-of-contents" role="doc-toc">
 <ul>
-<li><a href="#orge4f2e24">Counting time instead of cycles</a></li>
-<li><a href="#org4538a81">Serializing <code>RDTSC</code></a></li>
-<li><a href="#orgba938b8">The cost of <code>RDTSC</code></a></li>
-<li><a href="#org4a2c0ac">Alternatives to TSC</a>
+<li><a href="#org29ef02b">Counting time instead of cycles</a></li>
+<li><a href="#org1141ed1">Serializing <code>RDTSC</code></a></li>
+<li><a href="#org956d793">The cost of <code>RDTSC</code></a></li>
+<li><a href="#orgbafd5fe">Alternatives to TSC</a>
 <ul>
-<li><a href="#orge6f4b28">Zen 2 and above: APERF register and <code>RDPRU</code></a></li>
-<li><a href="#org43db5e6">Performance Monitoring Counters</a></li>
+<li><a href="#org2ec670e">Zen 2 and above: APERF register and <code>RDPRU</code></a></li>
+<li><a href="#org82d88d1">Performance Monitoring Counters</a></li>
 </ul>
 </li>
-<li><a href="#orge47851e">Conclusions</a></li>
+<li><a href="#org9447cff">Conclusions</a></li>
 </ul>
 </div>
 </div>
@@ -74,17 +74,17 @@ measure small regions of instructions in Zen 5 (AMD) and Cascade Lake
 
 
 <p>
-Recently I have been trying to debug some cache prefetcher behavior in
-both Zen 5 and Cascade Lake CPUs.  A common technique to do so
-consists in touching memory that is initially not residing in cache
-using some access pattern of interest, followed by timing a single
-cache line access to determine if that line was cached or not.  The
-last step is done using code similar to the one displayed in the
-listing below
+Recently I have been trying to debug some data cache prefetcher
+behavior in both Zen 5 and Cascade Lake CPUs.  A common technique to
+do so consists in accessing memory that is initially not residing in
+cache using some access pattern of interest, followed by timing a
+single cache line access.  Depending on how long the access took, one
+can sort of tell whether the last access was a cache hit or a cache
+miss.  The natural way to time a region of code is the following:
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 1: </span>Measuring cache line access</label><pre class="src src-c++" id="orgf69900a"><span class="org-comment-delimiter">// </span><span class="org-comment">Measure time to access a given cache line
+<label class="org-src-name"><span class="listing-number">Listing 1: </span>Measuring cache line access</label><pre class="src src-c++" id="org2eb1c20"><span class="org-comment-delimiter">// </span><span class="org-comment">Measure time to access a given cache line
 </span><span class="org-constant">std</span>::<span class="org-type">uint64_t</span> <span class="org-variable-name">begin</span> = now();
 *(<span class="org-keyword">volatile</span> <span class="org-type">char</span>*)cache_lines[cache_line_idx];
 <span class="org-constant">std</span>::<span class="org-type">uint64_t</span> <span class="org-variable-name">end</span> = now();
@@ -98,8 +98,10 @@ listing below
 
 
 <p>
-Luckily Intel had covered some techniques to time regions of code in
-these relatively outdated but still valuable guides:
+In this article we will deal with the actual instructions that should
+be placed instead of <code>now()</code>.  Luckily Intel already covered some
+techniques to time regions of code in these relatively outdated but
+still valuable guides:
 </p>
 
 <ul class="org-ul">
@@ -110,18 +112,19 @@ these relatively outdated but still valuable guides:
 
 <p>
 Both guides serve as an introduction to the time-stamp counter (<i>TSC</i>)
-offered in Intel Pentium and subsequent models.  The first entry
-defines this counter as a 64-bit register that is incremented on every
-clock cycle.  The instruction that reads the TSC is <code>RDTSC</code>.
+offered in Intel Pentium and subsequent models.  The former of the two
+defines the TSC as a 64-bit register that is incremented on every
+clock cycle.  The instruction that reads the TSC is <a href="https://www.felixcloutier.com/x86/rdtsc">RDTSC</a>.
 </p>
+
 
 <p>
 This is great news for us because we can just replace <code>now()</code> in the
-Listing above with the intrinsic <code>__rdtsc()</code> and be done with it.
+preceding listing with the intrinsic <code>__rdtsc()</code> and be done with it.
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 2: </span>Measuring cache line access with <code>RDTSC</code></label><pre class="src src-c++" id="org3aabb92"><span class="org-comment-delimiter">// </span><span class="org-comment">Measure cycles to access a given cache line
+<label class="org-src-name"><span class="listing-number">Listing 2: </span>Measuring cache line access with <code>RDTSC</code></label><pre class="src src-c++" id="orgdfdd5bd"><span class="org-comment-delimiter">// </span><span class="org-comment">Measure cycles to access a given cache line
 </span><span class="org-constant">std</span>::<span class="org-type">uint64_t</span> <span class="org-variable-name">begin</span> = __rdtsc();
 *(<span class="org-keyword">volatile</span> <span class="org-type">char</span>*)cache_lines[cache_line_idx];
 <span class="org-constant">std</span>::<span class="org-type">uint64_t</span> <span class="org-variable-name">end</span> = __rdtsc();
@@ -131,7 +134,7 @@ Listing above with the intrinsic <code>__rdtsc()</code> and be done with it.
 
 <p>
 But in reality nothing is that easy, especially at the
-microarchitectural level.  These are some of the pending issues:
+microarchitectural level.  These are some of the pending concerns:
 </p>
 
 <ol class="org-ol">
@@ -139,9 +142,10 @@ microarchitectural level.  These are some of the pending issues:
 unit of measurement of time.</li>
 
 <li><code>RDTSC</code> is a <a href="https://www.felixcloutier.com/x86/rdtsc"><i>non-serializing</i></a> instruction.  That is, instructions
-may be reordered around it by the CPU out of order execution &#x2013; so
-the cache line access cost may not be entirely accounted for
-between the timed code region!</li>
+can be reordered around it by a CPU featuring an out of order
+execution pipeline.  This means the cost of accessing the cache
+line may not be entirely accounted for between the timed code
+region!</li>
 
 <li>Does <code>RDTSC</code> itself incur some cost? How is this cost accounted for
 in our measurements?</li>
@@ -153,17 +157,16 @@ in our measurements?</li>
 In the next few sections I will try to answer some these questions to
 the best of my knowledge.
 </p>
-<div id="outline-container-orge4f2e24" class="outline-2">
-<h2 id="orge4f2e24">Counting time instead of cycles</h2>
-<div class="outline-text-2" id="text-orge4f2e24">
+<div id="outline-container-org29ef02b" class="outline-2">
+<h2 id="org29ef02b">Counting time instead of cycles</h2>
+<div class="outline-text-2" id="text-org29ef02b">
 <p>
-<a id="org6876055"></a>
+<a id="org194a668"></a>
 </p>
 
 <p>
-The simplest way to convert cycles to some unit of measurement of time
-relies in knowing the number of cycles a core executes per unit of
-time.
+The simplest way to convert cycles to time relies in knowing the
+number of cycles a core executes per unit of time.
 </p>
 
 \begin{equation*}
@@ -171,16 +174,16 @@ time.
 \end{equation*}
 
 <p>
-The problem with using this formula is that modern CPUs implement
-<a href="https://www.intel.com/content/www/us/en/support/articles/000088048/processors.html">frequency scaling</a> for performance and power efficiency reasons. In
-other words, the CPU frequency may change over time.
+The problem with this is that modern CPUs implement <a href="https://www.intel.com/content/www/us/en/support/articles/000088048/processors.html">frequency scaling</a>
+for performance and power efficiency reasons. In other words, a
+processor's clock may not be the same at two different points in time.
 </p>
 
 
 <p>
-Frequency scaling provoked a change of nature in the way the TSC is
-defined.  Before scaling, TSC did track CPU cycles.  In that time this
-meant that the TSC was
+Frequency scaling required a fundamental change to the definition of
+the TSC.  Before scaling, TSC did track processor cycles.  In that
+time this meant that the TSC was
 </p>
 
 <ul class="org-ul">
@@ -190,69 +193,74 @@ meant that the TSC was
 </ul>
 
 <p>
-Had the TSC scaled its frequency along the CPU, then the steady
-property would no longer hold (breaking god knows how many
-applications).
-</p>
-
-
-<p>
-Because of this, modern x86 CPUs (since 2007 for AMD, a bit later for
-Intel) support <a href="https://docs.amd.com/r/en-US/ug1586-onload-user/Timer-TSC-Stability">invariant TSC</a>. This feature is reported in
-<code>/proc/cpuinfo</code> as two different flags:
+If the TSC changed its frequency following the processor's clock, then
+it would no longer be steady (breaking only god knows how many
+applications).  Because of this, modern x86 CPUs support <a href="https://docs.amd.com/r/en-US/ug1586-onload-user/Timer-TSC-Stability">invariant
+TSC</a>. This feature is reported via two different flags in
+<code>/proc/cpuinfo</code> :
 </p>
 
 <ul class="org-ul">
 <li><code>constant_tsc</code>: ensures the TSC is updated at a constant rate,
-independent of processer frequency scaling.</li>
+independent of processor frequency scaling.</li>
 
 <li><code>nonstop_tsc</code>: ensures the TSC is updated even when the processor
-enters a C-state.</li>
+enters a C-state other than C0 (i.e., a low power state).</li>
 </ul>
 
+
 <p>
-This is a fundamental change to the definition of TSC.  Now TSC it no
-longer tracks CPU cycles per se, but rather "TSC cycles".  Now <b>TSC is
-a measure of elapsed TSC cycles</b> instead of a measure of elapsed CPU
-cycles.  This is fine as long as what we want is a high resolution,
-monotonic, steady clock source.  The <a href="#org230ffd5">final section</a> will cover some
-alternatives for when we actually want CPU cycles.
+With invariant TSC <b>the TSC becomes a measure of elapsed TSC cycles</b>
+instead of elapsed processor cycles.  This should be fine as long as
+what we want is a high resolution, monotonic, steady clock source.
+Often this is what we want, but it is important to be clear about
+invariant TSC <i>not</i> counting processor cycles. The <a href="#org66162bb">final section</a> will
+cover some alternatives for the cases where we actually want processor
+cycles.
 </p>
+
 
 <p>
 <i>Side note</i>: Invariant TSC not only ensures a stable TSC frequency
-within cores, but for single socket systems (my case) it is usually
-synchronized across different cores &#x2013; AMD seems to <a href="https://docs.amd.com/r/en-US/ug1586-onload-user/Timer-TSC-Stability">ensure it</a>, I have
-had a harder time finding information for Intel.  For certainty's
+within cores, but for single socket systems it is usually synchronized
+across different cores &#x2013; AMD seems to <a href="https://docs.amd.com/r/en-US/ug1586-onload-user/Timer-TSC-Stability">ensure this</a>, I have had a
+harder time finding information for Intel processors.  For certainty's
 sake, it does not hurt to pin the process to a specific core at the
 beginning of the benchmark to be sure we are always reading from the
-same TSC register when measuring with a pair of time-stamps.  
+same TSC register when timing regions of code.
 </p>
 
 
 <p>
-Of course there is way to bring back a constant CPU frequency.  This
-is advisable even in the presence of invariant TSC because it is
-crucial for the reproducibility of results.  Disabling frequency
-scaling can be done in a variety of ways, from kernel boot parameters
-all the way to BIOS settings &#x2013; the configuration method largely
-depends on properties of the particular platform such as kernel
-version, Linux distribution, server vendor, etc.
+If CPU frequency scaling is disabled, then this distinction between
+processor cycles and TSC is not as relevant.  In fact, disabling
+frequency scaling is advisable even in the presence of invariant TSC.
+Having a constant frequency is crucial for the reproducibility of
+results.
 </p>
 
 
 <p>
-After disabling frequency scaling in Zen 5 and Cascade Lake, the TSC
-frequency and the CPU frequency match again (see the <a href="#org974c0a6">Listings below</a>).
-This is explained by the fact that TSC in both the Zen 5 and the
-Cascade Lake increments at the rate specified by the P0 state of the
-CPU (see <a href="https://www.intel.la/content/dam/www/public/us/en/documents/manuals/64-ia-32-architectures-software-developer-vol-3b-part-2-manual.pdf">Intel Software Developer Manual Vol 3B Part 2 Ch 17.15</a> and
-<a href="https://docs.amd.com/v/u/en-US/57238_C1_pub_049">PPR for AMD family 1Ah Vol 1 Ch 2.1.12</a>).
+Disabling frequency scaling can be done in a variety of ways, from
+kernel boot parameters all the way to BIOS settings &#x2013; the
+configuration method largely depends on properties of the particular
+platform such as kernel version, Linux distribution, server vendor,
+etc.
+</p>
+
+
+<p>
+After disabling frequency scaling in my Zen 5 and Cascade Lake
+systems, the TSC frequency and the CPU frequency matched again (see
+the <a href="#org201bd22">Listings below</a>).  This is explained by the fact that the TSC in
+both Zen 5 and Cascade Lake increments at the rate specified by the P0
+state of the CPU (see <a href="https://www.intel.la/content/dam/www/public/us/en/documents/manuals/64-ia-32-architectures-software-developer-vol-3b-part-2-manual.pdf">Intel Software Developer Manual Vol 3B Part 2 Ch
+17.15</a> and <a href="https://docs.amd.com/v/u/en-US/57238_C1_pub_049">PPR for AMD family 1Ah Vol 1 Ch 2.1.12</a>).
 </p>
 
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 3: </span><code>turbostat</code> output in Cascade Lake</label><pre class="src src-sh" id="org974c0a6"><span class="org-comment-delimiter"># </span><span class="org-comment">turbostat --show TSC_MHz
+<label class="org-src-name"><span class="listing-number">Listing 3: </span><code>turbostat</code> output in Cascade Lake</label><pre class="src src-sh" id="org201bd22"><span class="org-comment-delimiter"># </span><span class="org-comment">turbostat --show TSC_MHz
 </span>...
 TSC_MHz
 2494
@@ -272,7 +280,7 @@ TSC_MHz
 </div>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 4: </span><code>turbostat</code> output in Zen 5 CPU</label><pre class="src src-sh" id="org8c00123"><span class="org-comment-delimiter"># </span><span class="org-comment">turbostat --show TSC_MHz
+<label class="org-src-name"><span class="listing-number">Listing 4: </span><code>turbostat</code> output in Zen 5 CPU</label><pre class="src src-sh" id="org21ee203"><span class="org-comment-delimiter"># </span><span class="org-comment">turbostat --show TSC_MHz
 </span>...
 TSC_MHz
 2596
@@ -317,34 +325,35 @@ Fair Scheduler</a>).</li>
 
 <p>
 There are many ways to isolate a subset of cores from these
-mechanisms.  Just like frequency scaling, configuring these factors
-also depends a lot on the platform's properties.  See <a href="https://docs.amd.com/api/khub/documents/_14Mb83E5M2M77pK_mh3jQ/content">Performance
-Tuning Guidelines for Low Latency Response on AMD EPYC™ 7002 Series
-Processor Based Servers</a> for some examples.
+mechanisms.  Just like frequency scaling, configuring this depends a
+lot on the platform.  See <a href="https://docs.amd.com/api/khub/documents/_14Mb83E5M2M77pK_mh3jQ/content">Performance Tuning Guidelines for Low
+Latency Response on AMD EPYC™ 7002 Series Processor Based Servers</a> for
+some examples.
 </p>
 </div>
 </div>
-<div id="outline-container-org4538a81" class="outline-2">
-<h2 id="org4538a81">Serializing <code>RDTSC</code></h2>
-<div class="outline-text-2" id="text-org4538a81">
+<div id="outline-container-org1141ed1" class="outline-2">
+<h2 id="org1141ed1">Serializing <code>RDTSC</code></h2>
+<div class="outline-text-2" id="text-org1141ed1">
 <p>
-The already referenced guide <a href="https://www.ccsl.carleton.ca/~jamuir/rdtscpm1.pdf">Using the <code>RDTSC</code> Instruction for
-Performance Monitoring</a> has a whole chapter discussing issues affecting
-<code>RDTSC</code>, the first of which being <i>out of order execution</i>.
+The already referenced guide, <a href="https://www.ccsl.carleton.ca/~jamuir/rdtscpm1.pdf">Using the <code>RDTSC</code> Instruction for
+Performance Monitoring</a>, has a whole chapter discussing issues
+affecting <code>RDTSC</code>.  The first of these issues is <i>out of order
+execution</i>.
 </p>
 
 
 <p>
-In the code of <a href="#org3aabb92">Listing 2</a>, placed below for readability, a cache miss
-in the second statement would prolongue the execution time of the
-corresponding load.  This provides a great opportunity for an out of
-order execution pipeline to finalize the execution of the final
-<code>__rdtsc()</code> before the load it is supposed to measure &#x2013; both Zen 5
-and Cascade Lake feature such a pipeline.
+In the code of <a href="#orgdfdd5bd">Listing 2</a>, placed below for readability, a cache miss
+in the second statement would increase the execution time of the load
+instruction emitted for this statement.  This provides a great
+opportunity for an out of order execution pipeline to finalize the
+execution of the last <code>__rdtsc()</code> before the load it is supposed to
+measure.  Both Zen 5 and Cascade Lake feature such a pipeline.
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 5: </span>Measuring cache line access with <code>RDTSC</code> (copied from <a href="#org3aabb92">Listing 2</a>)</label><pre class="src src-c++" id="org341ff2f"><span class="org-comment-delimiter">// </span><span class="org-comment">Measure cycles to access a given cache line
+<label class="org-src-name"><span class="listing-number">Listing 5: </span>Measuring cache line access with <code>RDTSC</code> (copied from <a href="#orgdfdd5bd">Listing 2</a>)</label><pre class="src src-c++" id="orgb32615b"><span class="org-comment-delimiter">// </span><span class="org-comment">Measure cycles to access a given cache line
 </span><span class="org-constant">std</span>::<span class="org-type">uint64_t</span> <span class="org-variable-name">begin</span> = __rdtsc();
 *(<span class="org-keyword">volatile</span> <span class="org-type">char</span>*)cache_lines[cache_line_idx];
 <span class="org-constant">std</span>::<span class="org-type">uint64_t</span> <span class="org-variable-name">end</span> = __rdtsc();
@@ -354,17 +363,17 @@ and Cascade Lake feature such a pipeline.
 
 
 <p>
-To avoid this scenario and similar ones, x86 ISA offers serializing
-instructions such as <a href="https://www.felixcloutier.com/x86/lfence">LFENCE</a>.  <code>LFENCE</code> does not execute until
-preceding instructions have completed locally (i.e.  writes may not
-yet be globally visible), and no subsequent instruction begins
-execution until <code>LFENCE</code> completes (fetching may take place, but not
-even speculative execution of instructions can take place prior to
-<code>LFENCE</code> completion).
+To avoid this scenario or similar ones the x86 ISA offers serializing
+instructions such as <a href="https://www.felixcloutier.com/x86/lfence">LFENCE</a>.  <code>LFENCE</code> does not execute until all
+preceding instructions have completed locally (writes may not yet be
+globally visible), and no subsequent instruction begins execution
+until <code>LFENCE</code> completes (fetching may take place, but not even
+speculative execution of instructions can take place prior to <code>LFENCE</code>
+completion).
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 6: </span>Measuring cache line access with <code>RDTSC</code> and <code>LFENCE</code></label><pre class="src src-c++" id="org7a9dee0"><span class="org-comment-delimiter">// </span><span class="org-comment">Measure cycles to access a given cache line
+<label class="org-src-name"><span class="listing-number">Listing 6: </span>Measuring cache line access with <code>RDTSC</code> and <code>LFENCE</code></label><pre class="src src-c++" id="orge381cc2"><span class="org-comment-delimiter">// </span><span class="org-comment">Measure cycles to access a given cache line
 </span>_mm_lfence(); <span class="org-comment-delimiter">// </span><span class="org-comment">LFENCE 1
 </span><span class="org-constant">std</span>::<span class="org-type">uint64_t</span> <span class="org-variable-name">begin</span> = __rdtsc();
 
@@ -383,13 +392,16 @@ In the preceding code
 </p>
 
 <ul class="org-ul">
-<li><code>LFENCE 1</code> ensures no prior computation is ordered after the <code>begin</code> time-stamp.</li>
+<li><code>LFENCE 1</code> ensures no previous statement is ordered after the
+<code>begin</code> time-stamp.</li>
 
-<li><code>LFENCE 2</code> ensures <code>end</code> time-stamp is not reordered before the computation,
-and that the computation has fully finished by the time <code>end</code> is computed.</li>
+<li><code>LFENCE 2</code> ensures <code>end</code> time-stamp is not reordered before or to
+the middle of the measured region, and that the region has fully
+finished by the time <code>end</code> is computed.</li>
 
-<li><code>LFENCE 3</code> ensures <code>total_access_cycles</code> computation is not
-reordered before <code>end</code> time-stamp (avoids enlarging the timed region).</li>
+<li><code>LFENCE 3</code> ensures the computation of <code>total_access_cycles</code> is not
+reordered before <code>end</code> time-stamp (avoiding an enlargement of the
+timed region).</li>
 </ul>
 
 
@@ -397,21 +409,20 @@ reordered before <code>end</code> time-stamp (avoids enlarging the timed region)
 <i>Question</i>: Why is there no <code>LFENCE</code> after <code>begin</code>? Could an
 instruction in the measured region finalize before the initial
 <code>RDTSC</code>?  The referenced Intel guides and my online searching seem to
-agree on the presented convention but I have not seen this point being
-addressed (maybe I am just bad at searching information or there is
-something obvious I am missing).
+agree on the presented convention but I have not seen this particular
+point being addressed (maybe I am just bad at searching information or
+there is something obvious I am missing).
 </p>
 
 
 <p>
-Modern x86 instruction sets have added a new instruction: <a href="https://www.felixcloutier.com/x86/rdtscp">RDSTCP</a>.
-This instruction is a <code>RDTSC</code> that waits until all previous
-instructions have executed. So the <a href="#org7a9dee0">previous Listing</a> can be rewritten
-to
+Newer x86 instruction sets have added <a href="https://www.felixcloutier.com/x86/rdtscp">RDSTCP</a>.  This instruction can be
+though of as a <code>RDTSC</code> that waits until all previous instructions have
+executed. So the <a href="#orge381cc2">previous Listing</a> can be rewritten to
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 7: </span>Measuring cache line access with <code>RDTSCP</code> and <code>LFENCE</code></label><pre class="src src-c++" id="orgb53b10d"><span class="org-comment-delimiter">// </span><span class="org-comment">Measure cycles to access a given cache line
+<label class="org-src-name"><span class="listing-number">Listing 7: </span>Measuring cache line access with <code>RDTSCP</code> and <code>LFENCE</code></label><pre class="src src-c++" id="orge472337"><span class="org-comment-delimiter">// </span><span class="org-comment">Measure cycles to access a given cache line
 </span><span class="org-constant">std</span>::<span class="org-type">uint64_t</span> <span class="org-variable-name">begin</span> = __rdtscp();
 
 *(<span class="org-keyword">volatile</span> <span class="org-type">char</span>*)cache_lines[cache_line_idx];
@@ -424,17 +435,18 @@ _mm_lfence();
 </div>
 
 <p>
-There is one more serializing instruction: <code>CPUID</code>.  It can be used in
-the places where <code>LFENCE</code> is used in <a href="#org7a9dee0">Listing 3</a>.  <code>CPUID</code> is actually
+There is one more serializing instruction: <a href="https://www.felixcloutier.com/x86/cpuid">CPUID</a>.  It can be used in
+the places where <code>LFENCE</code> is used in <a href="#orge381cc2">Listing 3</a>.  <code>CPUID</code> is actually
 the oldest of the serialization instructions discussed so far,
 introduced for the first time in 1993 with the launch of Pentium and
-late 486 families of processors.  <code>LFENCE</code>, the next in line
-chronologically, was introduced in 2001 as part of SSE2 extensions.
+late 486 families of processors.  For reference, <code>LFENCE</code> is the next
+in line chronologically and it was introduced in 2001 as part of SSE2
+extensions.
 </p>
 
 
 <p>
-Nowadays <code>CPUID</code>'s usage for serialization purposes is
+Nowadays <code>CPUID</code> usage for serialization purposes is
 discouraged. <code>CPUID</code>'s main purpose is to retrieve information about
 the CPU queried by the user, serialization is a side-effect of such
 retrieval.  The main functionality of <code>CPUID</code> imposes a cost that
@@ -445,16 +457,16 @@ section.
 </p>
 </div>
 </div>
-<div id="outline-container-orgba938b8" class="outline-2">
-<h2 id="orgba938b8">The cost of <code>RDTSC</code></h2>
-<div class="outline-text-2" id="text-orgba938b8">
+<div id="outline-container-org956d793" class="outline-2">
+<h2 id="org956d793">The cost of <code>RDTSC</code></h2>
+<div class="outline-text-2" id="text-org956d793">
 <p>
 It would be naive to think that measuring via <code>RDTSC</code> is free of
 <a href="https://en.wikipedia.org/wiki/Observational_error">observational errors</a>.  The more interesting question is whether the
 overhead introduced by it can be estimated.  If the answer is
 positive, then we can subtract the overhead from the measured
 quantities to obtain a somewhat faithful duration of the timed region
-(up to the resolution of the measurement mechanism itself).
+(up to the resolution of the measurement mechanism itself at least).
 </p>
 
 
@@ -462,9 +474,10 @@ quantities to obtain a somewhat faithful duration of the timed region
 Contents of this section are based on <a href="https://cis.temple.edu/~qzeng/cis3207-spring18/files/ia-32-ia-64-benchmark-code-execution-paper.pdf">How to Benchmark Code Execution
 Times on Intel® IA-32 and IA-64 Instruction Set Architectures</a>.  The
 main technique explained in this guide is an algorithm that tries to
-detect the stability of the variance of measurements over empty time
-regions.
+detect the stability of the variance of measurements over empty
+regions of code.
 </p>
+
 
 <p>
 <i>Side note</i>: The guide claims the algorithm serves as a "proof" of
@@ -476,11 +489,11 @@ have more time to study the claim.
 
 
 <p>
-The general idea is to setup a system with minimal noise (no
-preemption and constant frequency, as discussed a
-<a href="#org6876055">couple of sections ago</a>) and build an ensemble
-of \(M\) runs \(\{ m_i \}_{i=1}^M\), each consisting of \(N\) empty region
-measurements.  Then compute
+The general idea of the algorithm is to setup a system with minimal
+noise (no preemption and constant frequency, as discussed a <a href="#org194a668">couple of
+sections ago</a>) and construct an ensemble of \(M\) runs \(\{ m_i
+\}_{i=1}^M\), each consisting of \(N\) empty region measurements.  Then
+compute
 </p>
 
 <ul class="org-ul">
@@ -503,9 +516,9 @@ sample variance feeds into confidence intervals and error
 propagation.</li>
 
 <li>The minimum observed overhead can be used as a conservative
-estimator of the overhead to be subtracted from timed region
-measurements.  This should be ok as long as the minimum observed
-overhead is stable across runs (low variance).</li>
+estimator of the overhead to be subtracted from the measurements of
+regions of code.  This should be ok as long as the minimum observed
+overhead is stable across runs (low variance of minimums).</li>
 </ul>
 
 <p>
@@ -521,7 +534,7 @@ outlined below just because.  <code>Clock</code> is a class template whose
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 8: </span>Outline of data gathering for clock stability test</label><pre class="src src-c++" id="org17d3656"><span class="org-keyword">static</span> <span class="org-keyword">constexpr</span> <span class="org-constant">std</span>::<span class="org-type">size_t</span> <span class="org-variable-name">N</span> = 100'000;
+<label class="org-src-name"><span class="listing-number">Listing 8: </span>Outline of data gathering for clock stability test</label><pre class="src src-c++" id="org99033dd"><span class="org-keyword">static</span> <span class="org-keyword">constexpr</span> <span class="org-constant">std</span>::<span class="org-type">size_t</span> <span class="org-variable-name">N</span> = 100'000;
 <span class="org-keyword">static</span> <span class="org-keyword">constexpr</span> <span class="org-constant">std</span>::<span class="org-type">size_t</span> <span class="org-variable-name">M</span> = 1000;
 
 <span class="org-constant">std</span>::<span class="org-type">vector</span>&lt;<span class="org-constant">std</span>::<span class="org-type">vector</span>&lt;<span class="org-constant">std</span>::<span class="org-type">uint64_t</span>&gt;&gt; <span class="org-function-name">ensemble</span>(M, <span class="org-constant">std</span>::vector&lt;<span class="org-constant">std</span>::<span class="org-type">uint64_t</span>&gt;(N, 0));
@@ -539,14 +552,14 @@ outlined below just because.  <code>Clock</code> is a class template whose
 <p>
 \(\mathbb{V}(v)\), \(\mathbb{V}(l)\), and the global minimum to be
 subtracted can be used to compare measurement strategies against each
-other, and that is precisely what we will do with <code>RDTSC+LFENCE</code> and
+other.  That is precisely what we will do with <code>RDTSC+LFENCE</code> and
 <code>RDTSCP</code>.  The results below correspond to the output of <a href="https://codeberg.org/juarez-gonza/gjq/src/commit/10338fb39bbd9167ff3af319d34321f9f039782c/calibration/counter_stability/main.cpp">my
 implementation</a> of the algorithm just described.
 </p>
 
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 9: </span><code>LFENCE</code> + <code>RDTSC</code> strategy overhead stability in Zen 5 system</label><pre class="src src-sh" id="org1bd1724">Run      Variance     Mean         Min          Max         
+<label class="org-src-name"><span class="listing-number">Listing 9: </span><code>LFENCE</code> + <code>RDTSC</code> strategy overhead stability in Zen 5 system</label><pre class="src src-sh" id="org3613db7">Run      Variance     Mean         Min          Max         
 ----------------------------------------------------------------------
 0        150          60           52           78          
 1        150          60           52           78          
@@ -570,7 +583,7 @@ Variance of Minimums: 0
 
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 10: </span><code>RDTSCP</code> strategy overhead stability in Zen 5 system</label><pre class="src src-sh" id="orgcc845ae">Run      Variance     Mean         Min          Max         
+<label class="org-src-name"><span class="listing-number">Listing 10: </span><code>RDTSCP</code> strategy overhead stability in Zen 5 system</label><pre class="src src-sh" id="orgcfb91c9">Run      Variance     Mean         Min          Max         
 ----------------------------------------------------------------------
 0        139          70           52           78          
 1        139          70           52           78          
@@ -597,40 +610,42 @@ We could of course enchance our understanding of the measurement
 strategies with more data about percentiles to get a clearer picture
 of the corresponding distributions, but at first sight we can say that
 both strategies can be regarded as usable (\(\mathbb{V}(l) =
-\mathbb{V}(v) = 0\)).  The results above do seem to point at <code>RDTSCP</code>
-being somewhat lighter than <code>LFENCE</code> + <code>RDTSC</code> mean wise and less
-noisy due to its lower mean of variances, but this has no statistical
-significance so far.  Since the guide proposes using the minimum as
-the conservative overhead, the two methods would impose the same
-overhead to our measurements.
+\mathbb{V}(v) = 0\)).  The results above do seem to point at <code>LFENCE</code> +
+<code>RDTSC</code> being somewhat lighter than mean wise, and <code>RDTSCP</code> being less
+noisy due to its lower mean of variances, but these claims have no
+statistical significance so far.  Since the guide proposes using the
+minimum as the conservative overhead, the two methods would impose the
+same overhead to our measurements.
 </p>
 
 
 <p>
 <i>Side note</i>: There is something to be said about the minimum and
-maximum TSC values being multiples of 26.  This is a known issue (or
-feature) and it seems to be the case that <code>RDTSC</code> has a resolution of
-10 nanoseconds in (at least some) modern AMD families.  If we plotted
-the whole distiribution, we would notice every result being a multiple
-of 26.  Why 26? The Zen 5 system is configured at 2600MHz, 10
-nanosecond period being a 100MHz frequency yield the number 26.  The
-reason for this I am not sure and have struggled finding reliable
-sources on it. There seems to be some <a href="https://docs.amd.com/api/khub/documents/0N0kOYc9XGeXl19AhU7Qiw/content">100MHz reference clock</a>
-somewhere, but I have not carefully read that article.
+maximum TSC values being multiples of 26 for the Zen 5 CPU.  This is a
+known issue (or feature) and it seems to be the case that <code>RDTSC</code> has
+a resolution of 10 nanoseconds in (at least some) modern AMD families.
+If we plotted the whole distiribution, we would notice every
+measurement is a multiple of 26.  Why 26? The Zen 5 system is
+configured at 2600MHz, a 10 nanosecond period translates to a
+frequency of 100MHz, this yields the number 26.  I am not sure of the
+reason for this and have struggled finding reliable sources on
+it. There seems to be some <a href="https://docs.amd.com/api/khub/documents/0N0kOYc9XGeXl19AhU7Qiw/content">100MHz reference clock</a> somewhere, but I
+have not carefully read that article so it is left as an exercise to
+the interested reader (or me sometime in the future).
 </p>
 
 
 <p>
-The same algorithm may show large results when a system has a lot of
-noise due to poor configuration (preemption, frequency scaling).  The
-output below corresponds to the Cascade Lake system where noise was
-caught in the measurements &#x2013; most likely some sort of preemption,
-because the process was pinned to a core and frequency scaling was
-properly disabled.
+The same algorithm can show large variances when a system has a lot of
+noise due to poor configuration (preemption and/or frequency scaling
+taking place mid-measurement).  The output below corresponds to the
+Cascade Lake system where noise was caught in the measurements &#x2013; most
+likely some sort of preemption, because the process was pinned to a
+core and frequency scaling was properly disabled.
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 11: </span><code>RDTSCP</code> strategy overhead stability in noisy Cascade Lake system</label><pre class="src src-sh" id="org53de2e3">Run      Variance     Mean         Min          Max         
+<label class="org-src-name"><span class="listing-number">Listing 11: </span><code>RDTSCP</code> strategy overhead stability in noisy Cascade Lake system</label><pre class="src src-sh" id="orgb61de13">Run      Variance     Mean         Min          Max         
 ----------------------------------------------------------------------
 0        1321         34           32           9918        
 1        0            33           32           36          
@@ -653,70 +668,77 @@ Variance of Minimums: 0
 </div>
 
 <p>
-Even though minimums and means seem to be stable, the outliers across
-the ensemble are not.  This makes a mess out of the variance of sample
-variances.  The result in this case does not imply <code>RDTSCP</code> sucks as a
-measurement strategy, but rather that the system is ill configured.
+Even though minimums and means seem to be stable throughout runs, the
+outliers across the ensemble are not.  This makes a mess out of the
+variance of sample variances.  The result in this case does not imply
+<code>RDTSCP</code> sucks as a measurement strategy, but rather that the system
+is ill configured.
 </p>
 
 
 <p>
-For an example of a measurement strategy failing, the guide <a href="https://cis.temple.edu/~qzeng/cis3207-spring18/files/ia-32-ia-64-benchmark-code-execution-paper.pdf">How to
-Benchmark Code Execution Times on Intel® IA-32 and IA-64 Instruction
-Set Architectures</a> shows how <code>CPUID</code> is not reliable when compared to
-<code>RDTSCP</code> due to its flaky variance of sample variances, minimum
-overhead cost, and variance of minimum overheads across the ensemble.
-As discussed towards the end of the previous section, this is most
-likely a result of <code>CPUID</code>'s main functionality and its abuse as a
-serialization instruction.
+For an example of a measurement strategy actually failing to be
+usable, the guide <a href="https://cis.temple.edu/~qzeng/cis3207-spring18/files/ia-32-ia-64-benchmark-code-execution-paper.pdf">How to Benchmark Code Execution Times on Intel®
+IA-32 and IA-64 Instruction Set Architectures</a> shows how <code>CPUID</code> is not
+reliable when compared to <code>RDTSCP</code> due to its flaky variance of sample
+variances, minimum overhead cost, and variance of minimums across the
+ensemble.  As discussed towards the end of the previous section, this
+is most likely a result of <code>CPUID</code>'s main functionality and its abuse
+as a serialization instruction.
 </p>
 </div>
 </div>
-<div id="outline-container-org4a2c0ac" class="outline-2">
-<h2 id="org4a2c0ac">Alternatives to TSC</h2>
-<div class="outline-text-2" id="text-org4a2c0ac">
+<div id="outline-container-orgbafd5fe" class="outline-2">
+<h2 id="orgbafd5fe">Alternatives to TSC</h2>
+<div class="outline-text-2" id="text-orgbafd5fe">
 <p>
-<a id="org230ffd5"></a>
+<a id="org66162bb"></a>
 </p>
 
 <p>
-In the first section of this post I claimed that invariant TSC meant
-that TSC does not account for CPU cycles anymore.  This section
-introduces some alternatives that increment in proportion to actual
-CPU cycles.
+In the first section of this post I claimed that invariant TSC implied
+that the TSC does not count processor cycles anymore.  This section
+introduces some alternatives that are directly related to actual
+processor cycles.  Of course the TSC is also related to processor
+cycles for systems where frequency scaling is disabled and the
+microarchitecture, such as Zen 5 and Cascade Lake, defines the
+invariant TSC frequency as the frequency of the processor at P0 state.
 </p>
 </div>
-<div id="outline-container-orge6f4b28" class="outline-3">
-<h3 id="orge6f4b28">Zen 2 and above: APERF register and <code>RDPRU</code></h3>
-<div class="outline-text-3" id="text-orge6f4b28">
+<div id="outline-container-org2ec670e" class="outline-3">
+<h3 id="org2ec670e">Zen 2 and above: APERF register and <code>RDPRU</code></h3>
+<div class="outline-text-3" id="text-org2ec670e">
 <p>
 Modern AMD families have a Model Specific Register (MSR) called Actual
-Performance Frequency Clock Count, <code>APERF</code> for short, that increments
-in proportion to the actual number of core clocks while the core is in
-C0 state (i.e. when the core in not in a low power state).  It is
-often paired with another register, <code>MPERF</code>, but this pairing makes
-sense only when we consider other power states.  For our use case
-<code>APERF</code> is sufficient.
+Performance Frequency Clock Count, <code>APERF</code> for short.  <code>APERF</code>
+increments according to the actual number of core clocks while the
+core is in C0 state.
 </p>
 
 
 <p>
-This register requires privileged mode to be read, or at least that
-was the case up until the introduction of <code>RDPRU</code> in Zen 2.  This
-instruction allows unprivileged reads to some registers that would
-otherwise require privileged mode to be read.  From its inception it
-was planned as a way to reduce syscall overhead when accessing low
-level metrics.
+<i>Side note</i>: <code>APERF</code> is often paired with another register, <code>MPERF</code>,
+but this pairing makes sense only when we consider other power states.
+For our use case <code>APERF</code> is sufficient.
 </p>
 
 
 <p>
-Some compilers may not yet fully support <code>RDPRU</code> so we use its op code
-in an assembly block.
+<code>APERF</code> requires privileged mode to be read, or at least that was the
+case up until the introduction of <code>RDPRU</code> in Zen 2.  This instruction
+allows unprivileged reads to some registers that would otherwise
+require privileged mode to be read.  From its inception it was planned
+as a way to reduce syscall overhead when accessing low level metrics.
+</p>
+
+
+<p>
+Some compilers may not yet fully support <code>RDPRU</code> so we may use its
+op-code in an assembly block.
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 12: </span>Reading registers with <code>RDPRU</code> in Zen 5</label><pre class="src src-c++" id="org1340c01"><span class="org-keyword">__attribute__</span>((always_inline)) <span class="org-keyword">static</span> <span class="org-keyword">inline</span> <span class="org-constant">std</span>::<span class="org-type">uint64_t</span> <span class="org-function-name">read_rdpru</span>(<span class="org-constant">std</span>::<span class="org-type">uint32_t</span> <span class="org-variable-name">reg_id</span>) {
+<label class="org-src-name"><span class="listing-number">Listing 12: </span>Reading registers with <code>RDPRU</code> in Zen 5</label><pre class="src src-c++" id="org11a9f14"><span class="org-keyword">__attribute__</span>((always_inline)) <span class="org-keyword">static</span> <span class="org-keyword">inline</span> <span class="org-constant">std</span>::<span class="org-type">uint64_t</span> <span class="org-function-name">read_rdpru</span>(<span class="org-constant">std</span>::<span class="org-type">uint32_t</span> <span class="org-variable-name">reg_id</span>) {
   <span class="org-constant">std</span>::<span class="org-type">uint32_t</span> <span class="org-variable-name">lo</span>, <span class="org-variable-name">hi</span>;
   <span class="org-comment-delimiter">// </span><span class="org-comment">- Opcode: '0x0f, 0x01, 0xfd' corresponds to RDPRU as per
 </span>  <span class="org-comment-delimiter">//</span><span class="org-comment">
@@ -752,12 +774,22 @@ in an assembly block.
 <p>
 <code>RDPRU</code> is non-serializing and <code>APERF</code> is not synchronized between
 cores, so we need to use the same <code>LFENCE</code> placements as we did with
-raw <code>RDTSC</code> back in <a href="#org7a9dee0">Listing 6</a> and do some process core pinning.
+raw <code>RDTSC</code> back in <a href="#orge381cc2">Listing 6</a> and do some process core pinning.
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 13: </span>Timing <code>APERF</code> with <code>RDPRU</code> in Zen 5</label><pre class="src src-c++" id="org9aed994"><span class="org-keyword">constexpr</span> <span class="org-constant">std</span>::<span class="org-type">uint32_t</span> <span class="org-variable-name">aperf_reg</span> = 1;
+<label class="org-src-name"><span class="listing-number">Listing 13: </span>Timing <code>APERF</code> with <code>RDPRU</code> in Zen 5</label><pre class="src src-c++" id="org679f69c"><span class="org-keyword">constexpr</span> <span class="org-constant">std</span>::<span class="org-type">uint32_t</span> <span class="org-variable-name">aperf_reg</span> = 1;
 
+<span class="org-comment-delimiter">// </span><span class="org-comment">setup before measuring...
+</span>
+<span class="org-type">cpu_set_t</span> <span class="org-variable-name">set</span>;
+CPU_ZERO(&amp;set);
+CPU_SET(sched_getcpu(), &amp;set);
+<span class="org-keyword">if</span> (sched_setaffinity(0, <span class="org-keyword">sizeof</span>(set), &amp;set) != 0)
+  <span class="org-keyword">throw</span> <span class="org-constant">std</span>::runtime_error(<span class="org-string">"Could not pin thread to a cpu"</span>);
+
+<span class="org-comment-delimiter">// </span><span class="org-comment">...
+</span>
 _mm_lfence(); <span class="org-comment-delimiter">// </span><span class="org-comment">LFENCE 1
 </span><span class="org-constant">std</span>::<span class="org-type">uint64_t</span> <span class="org-variable-name">begin</span> = read_rdpru(aperf_reg);
 
@@ -777,7 +809,7 @@ strategy is any useful or not, we obtain the following:
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 14: </span><code>APERF</code> strategy overhead stability in Zen 5 system</label><pre class="src src-sh" id="org845cc9c">Run      Variance     Mean         Min          Max         
+<label class="org-src-name"><span class="listing-number">Listing 14: </span><code>APERF</code> strategy overhead stability in Zen 5 system</label><pre class="src src-sh" id="org91bcd7d">Run      Variance     Mean         Min          Max         
 ----------------------------------------------------------------------
 0        4            51           51           58          
 1        4            51           51           58          
@@ -803,24 +835,20 @@ Variance of Minimums: 0
 As per the criterion based on variance of sample variances and
 variance of minimums, <code>APERF</code> is a usable measurement strategy.  The
 minimum value is actually 1 cycle below the <code>LFENCE</code> + <code>RDTSC</code> and
-<code>RDTSCP</code> strategies, and its mean variance is significantly lower.  Of
-course comparing the <code>RDTSC</code> methods to this one is only "fair"
-because frequency scaling and external noise have been tuned off from
-the testing environment, and TSC increments at the rate of P0 core
-cycle for this microarchitecture.
+<code>RDTSCP</code> strategies, and its mean variance is significantly lower.
 </p>
 
 
 <p>
-Intel also has an APERF (and MPERF), but it has no analogous to
-<code>RDPRU</code> that allows unprivileged reads so it is not usable for my
-purposes.  This lead me to the next alternative.
+Intel also has an <code>APERF</code> register (and <code>MPERF</code>), but it has no
+analogous to <code>RDPRU</code> that allows unprivileged reads so it is not
+usable for our purposes.  This leads us to the next alternative.
 </p>
 </div>
 </div>
-<div id="outline-container-org43db5e6" class="outline-3">
-<h3 id="org43db5e6">Performance Monitoring Counters</h3>
-<div class="outline-text-3" id="text-org43db5e6">
+<div id="outline-container-org82d88d1" class="outline-3">
+<h3 id="org82d88d1">Performance Monitoring Counters</h3>
+<div class="outline-text-3" id="text-org82d88d1">
 <p>
 Both AMD and Intel expose a limited set of <a href="https://docs.amd.com/r/en-US/57368-uProf-user-guide/4.2.-Performance-Monitoring-Counters-PMC">Performance Monitoring
 Counters</a> that can be configured to count specific events occurring
@@ -838,7 +866,7 @@ integer representation that packs every field into its expected place.
 
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 15: </span>Performance Event Select in Cascade Lake</label><pre class="src src-c++" id="org8d1a8c1"><span class="org-keyword">struct</span> <span class="org-type">IA32_PerfEvtSel</span> {
+<label class="org-src-name"><span class="listing-number">Listing 15: </span>Performance Event Select in Cascade Lake</label><pre class="src src-c++" id="org3c0318f"><span class="org-keyword">struct</span> <span class="org-type">IA32_PerfEvtSel</span> {
   <span class="org-constant">std</span>::<span class="org-type">uint8_t</span> <span class="org-variable-name">event</span>;
   <span class="org-constant">std</span>::<span class="org-type">uint8_t</span> <span class="org-variable-name">umask</span>;
   <span class="org-type">bool</span> <span class="org-variable-name">edge</span>{<span class="org-constant">false</span>};
@@ -867,7 +895,7 @@ similar to the Intel one.
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 16: </span>Performance Event Select in Zen 5</label><pre class="src src-c++" id="org07c695b"><span class="org-keyword">struct</span> <span class="org-type">AmdPerfCtl</span> {
+<label class="org-src-name"><span class="listing-number">Listing 16: </span>Performance Event Select in Zen 5</label><pre class="src src-c++" id="org02fb5d0"><span class="org-keyword">struct</span> <span class="org-type">AmdPerfCtl</span> {
   <span class="org-constant">std</span>::<span class="org-type">uint16_t</span> <span class="org-variable-name">event</span>;  <span class="org-comment-delimiter">// </span><span class="org-comment">12 bits used
 </span>  <span class="org-constant">std</span>::<span class="org-type">uint8_t</span> <span class="org-variable-name">umask</span>;
   <span class="org-type">bool</span> <span class="org-variable-name">edge</span>{<span class="org-constant">false</span>};
@@ -895,36 +923,41 @@ about the event codes for:
 </p>
 
 <ul class="org-ul">
-<li>AMD <code>CyclesNotItHalt</code>: Counts cycles when the thread is not halted.</li>
+<li>AMD <code>CyclesNotInHalt</code>: Counts core cycles when the thread is not
+halted.</li>
 
-<li>Intel <code>UnHalted Core Cycles</code>: This event counts core clock cycles
-when the clock signal on a specific core is running (not halted).</li>
+<li>Intel <code>UnHalted Core Cycles</code>: Counts core clock cycles when the
+clock signal on a specific core is running (not halted).</li>
 </ul>
 
 <p>
-We can read the event code values from the respective programming
-guides and define the event performance select entries using the
-structs above.
+We can read the event codes of these events from the respective
+programming guides and define the event performance select entries
+using the structs just defined.
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 17: </span>Defining <code>CyclesNotInHalt</code> and <code>UnHalted Core Cycles</code> variables</label><pre class="src src-c++" id="orga3d3f40"><span class="org-keyword">inline</span> <span class="org-keyword">constexpr</span> <span class="org-type">AmdPerfCtl</span> <span class="org-variable-name">amd_cycles_not_halted</span>{.event = 0x076, .umask = 0x00};
+<label class="org-src-name"><span class="listing-number">Listing 17: </span>Defining <code>CyclesNotInHalt</code> and <code>UnHalted Core Cycles</code> variables</label><pre class="src src-c++" id="orgc52bda1"><span class="org-keyword">inline</span> <span class="org-keyword">constexpr</span> <span class="org-type">AmdPerfCtl</span> <span class="org-variable-name">amd_cycles_not_halted</span>{.event = 0x076, .umask = 0x00};
 <span class="org-keyword">inline</span> <span class="org-keyword">constexpr</span> <span class="org-type">IA32_PerfEvtSel</span> <span class="org-variable-name">intel_unhalted_core_cycles</span>{.event = 0x3C, .umask = 0x00};
-</pre>
-</div>
 
-<p>
-After some boring boilerplate&#x2026;
-</p>
-
-<div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 18: </span>Helpers for <code>perf</code> usage</label><pre class="src src-c++" id="org83110cb"><span class="org-keyword">struct</span> <span class="org-type">EventInfo</span> {
+<span class="org-keyword">struct</span> <span class="org-type">EventInfo</span> {
   <span class="org-constant">std</span>::<span class="org-type">string_view</span> <span class="org-variable-name">name</span>;
   <span class="org-type">perf_type_id</span> <span class="org-variable-name">type</span>;
   <span class="org-constant">std</span>::<span class="org-type">uint64_t</span> <span class="org-variable-name">ev</span>;
 };
 
-<span class="org-keyword">inline</span> <span class="org-type">int</span> <span class="org-function-name">perf_event_open</span>(<span class="org-type">perf_event_attr</span> * <span class="org-variable-name">hw</span>, <span class="org-type">pid_t</span> <span class="org-variable-name">pid</span>, <span class="org-type">int</span> <span class="org-variable-name">cpu</span>, <span class="org-type">int</span> <span class="org-variable-name">group_fd</span>, <span class="org-type">unsigned</span> <span class="org-type">long</span> <span class="org-variable-name">flags</span>) {
+<span class="org-keyword">inline</span> <span class="org-keyword">constexpr</span> <span class="org-type">EventInfo</span> <span class="org-variable-name">amd_cycles_not_halted_evt</span>{<span class="org-string">"LsNotHaltedCyc"</span>, PERF_TYPE_RAW, amd_cycles_not_halted};
+<span class="org-keyword">inline</span> <span class="org-keyword">constexpr</span> <span class="org-type">EventInfo</span> <span class="org-variable-name">intel_unhalted_core_cycles_evt</span>{<span class="org-string">"UnHalted Core Cycles"</span>, PERF_TYPE_RAW, intel_unhalted_core_cycles};
+</pre>
+</div>
+
+<p>
+Next we just need some boring boilerplate in order to use <code>perf</code>
+programatically.
+</p>
+
+<div class="org-src-container">
+<label class="org-src-name"><span class="listing-number">Listing 18: </span>Helpers for <code>perf</code> usage</label><pre class="src src-c++" id="org1c09c01"><span class="org-keyword">inline</span> <span class="org-type">int</span> <span class="org-function-name">perf_event_open</span>(<span class="org-type">perf_event_attr</span> * <span class="org-variable-name">hw</span>, <span class="org-type">pid_t</span> <span class="org-variable-name">pid</span>, <span class="org-type">int</span> <span class="org-variable-name">cpu</span>, <span class="org-type">int</span> <span class="org-variable-name">group_fd</span>, <span class="org-type">unsigned</span> <span class="org-type">long</span> <span class="org-variable-name">flags</span>) {
   <span class="org-type">int</span> <span class="org-variable-name">fd</span> = <span class="org-keyword">static_cast</span>&lt;<span class="org-type">int</span>&gt;(syscall(__NR_perf_event_open, hw, pid, cpu, group_fd, flags));
   <span class="org-keyword">if</span> (fd == -1) {
     perror(<span class="org-string">"Error creating event"</span>);
@@ -952,22 +985,19 @@ After some boring boilerplate&#x2026;
 </div>
 
 <p>
-&#x2026; we can take measurements as we used to, taking into account that
-<code>RDPMC</code> is a non-serializing instruction and that PMCs may differ
-between cores.
+Now we can measure using the same structure as before, taking into
+account that <code>RDPMC</code> is a non-serializing instruction and that PMCs
+may differ between cores.
 </p>
 
-
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 19: </span>Timing with <code>RDMPC</code></label><pre class="src src-c++" id="org6e1966b"><span class="org-type">cpu_set_t</span> <span class="org-variable-name">set</span>;
+<label class="org-src-name"><span class="listing-number">Listing 19: </span>Timing with <code>RDMPC</code></label><pre class="src src-c++" id="org23b51ed"><span class="org-type">cpu_set_t</span> <span class="org-variable-name">set</span>;
 CPU_ZERO(&amp;set);
 CPU_SET(sched_getcpu(), &amp;set);
 <span class="org-keyword">if</span> (sched_setaffinity(0, <span class="org-keyword">sizeof</span>(set), &amp;set) != 0)
   <span class="org-keyword">throw</span> <span class="org-constant">std</span>::runtime_error(<span class="org-string">"Could not pin thread to a cpu"</span>);
 
-<span class="org-type">EventInfo</span> <span class="org-variable-name">info</span> = is_amd ?
-  EventInfo{<span class="org-string">"LsNotHaltedCyc"</span>, PERF_TYPE_RAW, amd_cycles_not_halted}
-  : EventInfo{<span class="org-string">"UnHalted Core Cycles"</span>, PERF_TYPE_RAW, intel_unhalted_core_cycles};
+<span class="org-type">EventInfo</span> <span class="org-variable-name">info</span> = is_amd ? amd_cycles_not_halted_evt : intel_unhalted_core_cycles_evt ;
 <span class="org-type">perf_event_attr</span> <span class="org-variable-name">attr</span> = configure_event(info.type, info.ev, <span class="org-constant">false</span>);
 attr.pinned = 1;
 <span class="org-type">int</span> <span class="org-variable-name">fd</span> = perf_event_open(&amp;attr, pid, cpu, -1, 0);
@@ -999,7 +1029,7 @@ strategy is any useful or not, we obtain the following:
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 20: </span><code>RDPMC</code> strategy overhead stability in Zen 5 system</label><pre class="src src-sh" id="orgf1e6787">Run      Variance     Mean         Min          Max         
+<label class="org-src-name"><span class="listing-number">Listing 20: </span><code>RDPMC</code> strategy overhead stability in Zen 5 system</label><pre class="src src-sh" id="orga8bb651">Run      Variance     Mean         Min          Max         
 ----------------------------------------------------------------------
 0        0            46           46           47          
 1        0            46           46           130         
@@ -1023,7 +1053,7 @@ Variance of Minimums: 0
 
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 21: </span><code>RDPMC</code> strategy overhead stability in Cascade Lake system</label><pre class="src src-sh" id="orgb99a2dd">Run      Variance     Mean         Min          Max         
+<label class="org-src-name"><span class="listing-number">Listing 21: </span><code>RDPMC</code> strategy overhead stability in Cascade Lake system</label><pre class="src src-sh" id="org4a370ad">Run      Variance     Mean         Min          Max         
 ----------------------------------------------------------------------
 0        7            41           40           801         
 1        5            41           40           652         
@@ -1047,20 +1077,21 @@ Variance of Minimums: 0
 
 <p>
 For the Zen 5 system reading the unhalted core cycles from PMC
-actually yield the best statistics out of all the studied methods.
-The poorly tuned Cascade Lake system still has a lot of
-noise. Although the mean variance, variance of sample variances, and
-variance of minimums are much lower than in the <a href="#orgb99a2dd">RDTSCP based
-measurement strategy</a>, I still would not feel comfortable enough with
-this system's configuration to claim that PMC is more resilient to
-noise than RDTSC (but it is something worth studying, I think).
+actually yielded the best statistics out of all the strategies
+presented so far.  The poorly tuned Cascade Lake system still has a
+lot of noise. Although the mean variance, variance of sample
+variances, and variance of minimums are much lower than in the <a href="#org4a370ad">RDTSCP
+based measurement strategy</a>, I still would not feel comfortable enough
+with the Cascade Lake system configuration to claim that PMC is more
+resilient to noise than RDTSC (but it is something worth studying, I
+think).
 </p>
 </div>
 </div>
 </div>
-<div id="outline-container-orge47851e" class="outline-2">
-<h2 id="orge47851e">Conclusions</h2>
-<div class="outline-text-2" id="text-orge47851e">
+<div id="outline-container-org9447cff" class="outline-2">
+<h2 id="org9447cff">Conclusions</h2>
+<div class="outline-text-2" id="text-org9447cff">
 <p>
 Timing regions of code is not trivial.
 </p>

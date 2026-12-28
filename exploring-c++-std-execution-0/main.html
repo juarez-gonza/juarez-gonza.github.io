@@ -21,15 +21,15 @@
 <h2>Table of Contents</h2>
 <div id="text-table-of-contents" role="doc-toc">
 <ul>
-<li><a href="#org4ee6647">Computation and continuations</a>
+<li><a href="#orgd64fe30">Computation and continuations</a>
 <ul>
-<li><a href="#org45e47fe">Example 1: Arithmetic expressions</a></li>
-<li><a href="#org547d8db">Example 2: Subsequent statements</a></li>
-<li><a href="#org73aeef1">Example 3: Conditional branches</a></li>
+<li><a href="#org18a9669">Example 1: Arithmetic expressions</a></li>
+<li><a href="#orgba1099a">Example 2: Subsequent statements</a></li>
+<li><a href="#org65759db">Example 3: Conditional branches</a></li>
 </ul>
 </li>
-<li><a href="#org0895529">Next steps</a></li>
-<li><a href="#org75aafd3">Recommended material</a></li>
+<li><a href="#orgb06a38b">Next steps</a></li>
+<li><a href="#orgff42644">Recommended material</a></li>
 </ul>
 </div>
 </div>
@@ -40,9 +40,9 @@ framework for asynchronous computation proposed for standardization:
 understanding of <code>std::execution</code>'s API and the rationale behind it
 from first principles &#x2013; or at least my understanding of it.
 </p>
-<div id="outline-container-org4ee6647" class="outline-2">
-<h2 id="org4ee6647">Computation and continuations</h2>
-<div class="outline-text-2" id="text-org4ee6647">
+<div id="outline-container-orgd64fe30" class="outline-2">
+<h2 id="orgd64fe30">Computation and continuations</h2>
+<div class="outline-text-2" id="text-orgd64fe30">
 <p>
 We begin with the bare basics of the concepts behind <code>std::execution</code>:
 computations and continuations.
@@ -64,16 +64,16 @@ latter steps conform the <b>continuation</b>.
 
 <div style="text-align: center;">
 
-<div id="orgb48c36e" class="figure">
+<div id="org1b48336" class="figure">
 <p><img src="images/computation-continuation-redex.png" alt="computation-continuation-redex.png" />
 </p>
 </div>
 
 </div>
 </div>
-<div id="outline-container-org45e47fe" class="outline-3">
-<h3 id="org45e47fe">Example 1: Arithmetic expressions</h3>
-<div class="outline-text-3" id="text-org45e47fe">
+<div id="outline-container-org18a9669" class="outline-3">
+<h3 id="org18a9669">Example 1: Arithmetic expressions</h3>
+<div class="outline-text-3" id="text-org18a9669">
 <p>
 Given the expression <code>1 + 2 * 3</code>, the usual precedence rules dictate
 that the first step to be executed is <code>2 * 3</code>.  That is, <code>2 * 3</code> is
@@ -83,7 +83,7 @@ the redex and <code>1 + ...</code> is the continuation.
 
 <div style="text-align: center;">
 
-<div id="orgf3809ff" class="figure">
+<div id="org7c3721d" class="figure">
 <p><img src="images/example-1.png" alt="example-1.png" />
 </p>
 </div>
@@ -105,7 +105,7 @@ available the computation procedes by substituting the ellipsis in
 After applying the continuation there is one single step to be
 executed and an empty continuation (no non-immediate subsequent
 steps).  In other words, the redex is the last step of the
-continuation (see <a href="#org16a3103">Figure below</a>, where the resolved <code>2 * 3</code> in the
+continuation (see <a href="#org853eefe">Figure below</a>, where the resolved <code>2 * 3</code> in the
 redex is signaled with a different font color).  Once the last step is
 executed, the computation is <i>done</i>.
 </p>
@@ -113,7 +113,7 @@ executed, the computation is <i>done</i>.
 
 <div style="text-align: center;">
 
-<div id="org16a3103" class="figure">
+<div id="org853eefe" class="figure">
 <p><img src="images/example-1-1.png" alt="example-1-1.png" />
 </p>
 </div>
@@ -128,9 +128,9 @@ is applied (<code>1</code>).
 </p>
 </div>
 </div>
-<div id="outline-container-org547d8db" class="outline-3">
-<h3 id="org547d8db">Example 2: Subsequent statements</h3>
-<div class="outline-text-3" id="text-org547d8db">
+<div id="outline-container-orgba1099a" class="outline-3">
+<h3 id="orgba1099a">Example 2: Subsequent statements</h3>
+<div class="outline-text-3" id="text-orgba1099a">
 <p>
 There is no reason to limit the abstraction level of steps to simple
 arithmetic expressions.  We could take a step to be any expression,
@@ -149,7 +149,7 @@ order.
 </p>
 
 <div class="org-src-container">
-<label class="org-src-name"><span class="listing-number">Listing 1: </span>Example 2</label><pre class="src src-C++" id="orgf59cf2f"><span class="linenr">1: </span><span class="org-keyword">auto</span> <span class="org-variable-name">sqx</span> = x * x;
+<label class="org-src-name"><span class="listing-number">Listing 1: </span>Example 2</label><pre class="src src-C++" id="org896d050"><span class="linenr">1: </span><span class="org-keyword">auto</span> <span class="org-variable-name">sqx</span> = x * x;
 <span class="linenr">2: </span><span class="org-keyword">auto</span> <span class="org-variable-name">sqy</span> = y * y;
 <span class="linenr">3: </span><span class="org-keyword">auto</span> <span class="org-variable-name">r</span> = sqx + sqy;
 </pre>
@@ -158,13 +158,13 @@ order.
 <p>
 A valid execution state is one that has the statement in line 2 as its
 redex and the statement of line 3 as its continuation.  This is shown
-diagramatically in the <a href="#org1bcee9c">following Figure</a>.
+diagramatically in the <a href="#org46aa3ed">following Figure</a>.
 </p>
 
 
 <div style="text-align: center;">
 
-<div id="org1bcee9c" class="figure">
+<div id="org46aa3ed" class="figure">
 <p><img src="images/example-2.png" alt="example-2.png" />
 </p>
 </div>
@@ -172,11 +172,11 @@ diagramatically in the <a href="#org1bcee9c">following Figure</a>.
 </div>
 </div>
 </div>
-<div id="outline-container-org73aeef1" class="outline-3">
-<h3 id="org73aeef1">Example 3: Conditional branches</h3>
-<div class="outline-text-3" id="text-org73aeef1">
+<div id="outline-container-org65759db" class="outline-3">
+<h3 id="org65759db">Example 3: Conditional branches</h3>
+<div class="outline-text-3" id="text-org65759db">
 <p>
-<a id="org153ab0c"></a>
+<a id="org504cf94"></a>
 </p>
 
 <p>
@@ -187,7 +187,7 @@ know the result of <code>rand() % 2</code> to determine the continuation?
 
 <div style="text-align: center;">
 
-<div id="orge6b59d6" class="figure">
+<div id="org9d6064a" class="figure">
 <p><img src="images/example-3.png" alt="example-3.png" />
 </p>
 </div>
@@ -212,9 +212,9 @@ runtime information.
 </div>
 </div>
 </div>
-<div id="outline-container-org0895529" class="outline-2">
-<h2 id="org0895529">Next steps</h2>
-<div class="outline-text-2" id="text-org0895529">
+<div id="outline-container-orgb06a38b" class="outline-2">
+<h2 id="orgb06a38b">Next steps</h2>
+<div class="outline-text-2" id="text-orgb06a38b">
 <p>
 In this post we have settled some basics of continutions and their
 properties via examples.  The continutaions we have dealt with,
@@ -225,8 +225,8 @@ of <code>std::execution</code>.
 </p>
 </div>
 </div>
-<div id="outline-container-org75aafd3" class="outline-2">
-<h2 id="org75aafd3">Recommended material</h2>
+<div id="outline-container-orgff42644" class="outline-2">
+<h2 id="orgff42644">Recommended material</h2>
 </div>
 <div id="footnotes">
 <h2 class="footnotes">Footnotes: </h2>
